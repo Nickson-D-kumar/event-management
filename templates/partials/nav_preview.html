@@ -1,0 +1,4 @@
+{% from "necaa/navigation.html" import nav_items %}
+<div id="nav-preview" class="w-full max-w-xs rounded-[var(--radius-ui)] border border-edge bg-sidebar p-3" hx-boost="true" hx-target="#nav-preview" hx-swap="outerHTML" hx-push-url="false">
+  {{ nav_items(groups, active, chapters, active_chapter, '/demo/nav?active=' ~ active ~ '&chapter=') }}
+</div>

@@ -1,0 +1,16 @@
+{% from "necaa/forms.html" import form_shell, field, select_field, submit_button, error_summary %}
+{% call form_shell('new-event-form', 'hx-post="/demo/events/new" hx-target="#new-event-modal-content" hx-swap="innerHTML"', 'Create event') %}
+  {{ error_summary(errors, {'title': 'Event title', 'chapter': 'Chapter', 'type': 'Category', 'date': 'Date & time', 'venue': 'Venue', 'cap': 'Capacity'}, 'ne-') }}
+  {{ field('title', 'Event title', value=values.get('title'), error=errors.get('title'), required=True, placeholder='e.g. Chennai Alumni Coffee Meetup', id='ne-title') }}
+  <div class="grid gap-4 sm:grid-cols-2">
+    {{ select_field('chapter', 'Chapter', chapters, values.get('chapter'), errors.get('chapter'), True, id='ne-chapter') }}
+    {{ select_field('type', 'Category', event_types, values.get('type'), errors.get('type'), True, id='ne-type') }}
+    {{ field('date', 'Event date', 'date', values.get('date', default_date), errors.get('date'), True, id='ne-date') }}
+    {{ field('cap', 'Capacity', 'number', values.get('cap', '100'), errors.get('cap'), True, min=10, max=2000, inputmode='numeric', id='ne-cap') }}
+  </div>
+  {{ field('venue', 'Venue', value=values.get('venue'), error=errors.get('venue'), required=True, placeholder='e.g. IITM Research Park, Chennai', id='ne-venue') }}
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>
+    {{ submit_button('Publish event', 'Publishing\u2026', 'calendar-check') }}
+  </div>
+{% endcall %}

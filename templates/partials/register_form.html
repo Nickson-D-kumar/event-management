@@ -1,0 +1,19 @@
+{% from "necaa/forms.html" import form_shell, field, select_field, textarea_field, checkbox_field, radio_group, file_field, submit_button, error_summary %}
+{% call form_shell('register-form', 'hx-post="/demo/register" hx-target="#register-box" hx-swap="innerHTML" hx-encoding="multipart/form-data"', 'Event registration') %}
+  {{ error_summary(errors, labels) }}
+  <div class="grid gap-4 sm:grid-cols-2">
+    {{ field('full_name', 'Full name', value=values.get('full_name'), error=errors.get('full_name'), required=True, autocomplete='name', placeholder='e.g. Ananya Menon') }}
+    {{ field('email', 'Email address', 'email', values.get('email'), errors.get('email'), True, 'We send your confirmation here.', 'name@example.com', 'email') }}
+    {{ field('mobile', 'Mobile number', 'tel', values.get('mobile'), errors.get('mobile'), True, None, '98765 43210', 'tel', 'numeric', '[+]?[0-9 ]{10,14}', 'Enter a 10-digit mobile number.') }}
+    {{ field('batch', 'Graduation year', 'number', values.get('batch'), errors.get('batch'), True, None, 'e.g. 2014', inputmode='numeric', min=1990, max=2026) }}
+    {{ select_field('dept', 'Department', departments, values.get('dept'), errors.get('dept'), True) }}
+    {{ select_field('chapter', 'Attending with chapter', ['Chennai', 'Singapore', 'Bangalore', 'Dubai'], values.get('chapter'), errors.get('chapter'), True) }}
+    {{ field('guests', 'Additional guests', 'number', values.get('guests'), errors.get('guests'), False, 'Spouse or children. Up to 5.', '0', inputmode='numeric', min=0, max=5) }}
+    {{ select_field('dietary', 'Meal preference', ['Vegetarian', 'Non-vegetarian', 'Vegan'], values.get('dietary'), None, False, placeholder='No preference') }}
+  </div>
+  {{ radio_group('attendance_mode', 'Attendance mode', [['in_person', 'In-person at venue'], ['online', 'Online livestream']], values.get('attendance_mode', 'in_person'), errors.get('attendance_mode'), False) }}
+  {{ file_field('id_card', 'Alumni ID / pass photo', '.jpg,.jpeg,.png,.pdf', errors.get('id_card'), False, 'Optional JPG, PNG or PDF up to 2 MB.') }}
+  {{ textarea_field('notes', 'Notes for the organisers', values.get('notes'), None, False, 'Accessibility needs, seating requests, etc.', maxlength=300) }}
+  {{ checkbox_field('consent', 'I agree to be contacted by the NEC Alumni Association about this event.', values.get('consent') == 'yes', errors.get('consent'), True) }}
+  <div class="flex flex-wrap items-center gap-3">{{ submit_button('Confirm registration', 'Registering\u2026', 'check') }}<p class="text-sm text-muted"><span class="text-red-700" aria-hidden="true">*</span> Required</p></div>
+{% endcall %}

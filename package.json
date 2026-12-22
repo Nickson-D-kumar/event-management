@@ -1,0 +1,26 @@
+{
+  "name": "nec-aa-components",
+  "version": "1.0.0",
+  "description": "Reusable NEC AA UI components (Jinja2 + Tailwind + HTMX + Alpine + Lucide), served fully locally",
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "build:css": "tailwindcss -i assets/css/input.css -o static/css/necaa-components.css --minify",
+    "watch:css": "tailwindcss -i assets/css/input.css -o static/css/necaa-components.css --watch",
+    "build": "npm run assets && npm run build:css",
+    "test": "python3 -m pytest -q tests && npm run test:behavior",
+    "test:behavior": "node tests/behavior.mjs"
+  },
+  "dependencies": {
+    "@alpinejs/focus": "^3.17.6",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@tailwindcss/cli": "^4.3.5",
+    "alpinejs": "^3.17.6",
+    "htmx.org": "^2.0.11",
+    "lucide-static": "^1.94.0",
+    "tailwindcss": "^4.3.5"
+  },
+  "private": true,
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

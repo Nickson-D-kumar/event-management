@@ -1,0 +1,11 @@
+{% from "necaa/cards.html" import stat_card, stat_slot, stat_card_loading, stat_card_empty, stat_card_error %}
+{%- set url = '/demo/stats/' ~ key -%}
+{%- if state == 'loading' -%}
+  {{ stat_slot(key, url ~ '?delay=1.2', stat.label) }}
+{%- elif state == 'empty' -%}
+  {{ stat_slot(key, url, content=stat_card_empty(stat.label, 'No data for this period yet', 'inbox', 'Reload', 'hx-get="' ~ url ~ '" hx-target="#stat-' ~ key ~ '" hx-swap="outerHTML"')) }}
+{%- elif state == 'error' -%}
+  {{ stat_slot(key, url, content=stat_card_error(stat.label, retry_attrs='hx-get="' ~ url ~ '" hx-target="#stat-' ~ key ~ '" hx-swap="outerHTML"')) }}
+{%- else -%}
+  {{ stat_slot(key, url, refresh=refresh, content=stat_card(stat.label, stat.value, stat.note, stat.icon_name, stat.tone, status=stat.status, status_tone=stat.status_tone or 'green', trend=stat.trend)) }}
+{%- endif -%}

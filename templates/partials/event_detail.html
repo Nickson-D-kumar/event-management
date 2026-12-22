@@ -1,0 +1,70 @@
+{% from "necaa/events.html" import event_status %}
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="rounded px-2 py-0.5 text-xs font-semibold {{ TONES[event.tone].soft }}">{{ event.chapter }}</span>
+    <span class="rounded bg-base px-2 py-0.5 text-xs text-muted">{{ event.type }}</span>
+    {{ event_status(status) }}
+  </div>
+
+  <div>
+    <h3 class="text-xl font-bold">{{ event.title }}</h3>
+    {% if event.description %}<p class="mt-1 text-sm text-muted">{{ event.description }}</p>{% endif %}
+  </div>
+
+  <dl class="grid gap-3 rounded-lg border border-edge bg-base p-3.5 text-sm sm:grid-cols-2">
+    <div>
+      <dt class="text-xs text-muted">Date &amp; time</dt>
+      <dd class="font-semibold">{{ event.date.strftime('%A') }}, {{ event.date.day }} {{ event.date.strftime('%B %Y') }} &middot; {{ event.date.strftime('%I:%M %p').lstrip('0') }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs text-muted">Venue</dt>
+      <dd class="font-semibold">{{ event.venue }}</dd>
+    </div>
+    {% if event.organizer %}
+    <div>
+      <dt class="text-xs text-muted">Organizer</dt>
+      <dd class="font-semibold">{{ event.organizer }}</dd>
+    </div>
+    {% endif %}
+    {% if event.deadline %}
+    <div>
+      <dt class="text-xs text-muted">Registration deadline</dt>
+      <dd class="font-semibold">{{ event.deadline.day }} {{ event.deadline.strftime('%b %Y') }}</dd>
+    </div>
+    {% endif %}
+    {% if event.online_url %}
+    <div class="sm:col-span-2">
+      <dt class="text-xs text-muted">Online session link</dt>
+      <dd class="font-mono text-xs text-indigo-800">{{ event.online_url }}</dd>
+    </div>
+    {% endif %}
+    <div class="sm:col-span-2">
+      <dt class="text-xs text-muted">Seats</dt>
+      <dd class="font-semibold">{{ event.reg }} / {{ event.cap }} registered ({{ [event.cap - event.reg, 0]|max }} left)</dd>
+    </div>
+  </dl>
+
+  <div class="flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
+    <div class="flex flex-wrap items-center gap-2">
+      {% if can(viewer, 'events.manage') %}
+      <button type="button" class="{{ UI.ghost }} min-h-9 px-3 text-sm"
+              hx-get="/demo/events/{{ event.id }}/edit" hx-target="#edit-event-modal-content" hx-swap="innerHTML"
+              @click="$dispatch('nec:modal-close', 'event-detail-modal'); $dispatch('nec-modal-open', 'edit-event-modal')">
+        {{ icon('pencil', 15) }} Edit
+      </button>
+      {% if not event.cancelled %}
+      <button type="button" class="{{ UI.danger }} min-h-9 px-3 text-sm"
+              @click="$dispatch('nec:modal-close', 'event-detail-modal'); $dispatch('nec-cancel-event', { id: {{ event.id }}, title: '{{ event.title|e }}' })">
+        {{ icon('circle-x', 15) }} Cancel event
+      </button>
+      {% endif %}
+      {% endif %}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="{{ UI.ghost }}" data-modal-close>Close</button>
+      {% if status[0] in ('open', 'filling') %}
+      <button type="button" class="{{ UI.main_button }}" hx-post="/demo/events/{{ event.id }}/register" hx-swap="none" data-modal-close>{{ icon('check', 16) }} Register now</button>
+      {% endif %}
+    </div>
+  </div>
+</div>

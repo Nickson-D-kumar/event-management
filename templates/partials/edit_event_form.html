@@ -1,0 +1,14 @@
+{% from "necaa/forms.html" import form_shell, field, date_field, submit_button, error_summary %}
+{% call form_shell('edit-event-form', 'hx-post="/demo/events/' ~ event.id ~ '/edit" hx-target="#edit-event-modal-content" hx-swap="innerHTML"', 'Edit event') %}
+  {{ error_summary(errors, {'title': 'Event title', 'venue': 'Venue', 'cap': 'Capacity', 'deadline': 'Registration deadline'}, 'ee-') }}
+  {{ field('title', 'Event title', value=values.get('title', event.title), error=errors.get('title'), required=True, id='ee-title') }}
+  {{ field('venue', 'Venue', value=values.get('venue', event.venue), error=errors.get('venue'), required=True, id='ee-venue') }}
+  <div class="grid gap-4 sm:grid-cols-2">
+    {{ field('cap', 'Capacity', 'number', values.get('cap', event.cap), errors.get('cap'), True, min=event.reg, max=2000, inputmode='numeric', id='ee-cap') }}
+    {{ date_field('deadline', 'Registration deadline', values.get('deadline', event.deadline.strftime('%Y-%m-%d') if event.deadline else ''), errors.get('deadline'), False, id='ee-deadline') }}
+  </div>
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>
+    {{ submit_button('Save changes', 'Saving\u2026', 'check') }}
+  </div>
+{% endcall %}

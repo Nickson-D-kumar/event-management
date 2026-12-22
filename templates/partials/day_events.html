@@ -1,0 +1,4 @@
+{% from "necaa/events.html" import event_grid %}
+<h3 class="mb-2 font-bold">{{ day_events.date.strftime('%A') }}, {{ day_events.date.day }} {{ day_events.date.strftime('%B') }}</h3>
+{% if day_events['items'] %}{{ event_grid(day_events['items'], False, '/demo/events/', 'grid-cols-1') }}
+{% else %}<p class="{{ UI.panel }} p-4 text-sm text-muted">No events on this day. Pick a highlighted tile to see its details.</p>{% endif %}

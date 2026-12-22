@@ -1,0 +1,9 @@
+{% from "necaa/forms.html" import form_shell, field, select_field, textarea_field, submit_button, error_summary %}
+{% call form_shell('invite-form', 'hx-post="/demo/invite" hx-target="#invite-user-content" hx-swap="innerHTML"', 'Invite a user') %}
+  {{ error_summary(errors, {'name': 'Full name', 'email': 'Email address', 'role': 'Role'}, 'inv-') }}
+  {{ field('name', 'Full name', value=values.get('name'), error=errors.get('name'), required=True, autocomplete='off', id='inv-name') }}
+  {{ field('email', 'Email address', 'email', values.get('email'), errors.get('email'), True, None, 'name@example.com', id='inv-email') }}
+  {{ select_field('role', 'Role', role_options, values.get('role'), errors.get('role'), True, 'Roles control which actions this person can take.', id='inv-role') }}
+  {{ textarea_field('message', 'Personal message', values.get('message'), None, False, maxlength=200, id='inv-message') }}
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>{{ submit_button('Send invitation', 'Sending\u2026', 'mail') }}</div>
+{% endcall %}

@@ -1,0 +1,52 @@
+{#- ============================================================
+   7. MODAL DIALOGS  (native <dialog>, same pattern as the approved app)
+   {% from "necaa/modals.html" import modal, modal_button, confirm_dialog, form_modal, modal_trigger_attrs %}
+
+   Open:   <button {{ modal_trigger_attrs('invite') }}>  or  $dispatch('nec-modal-open', 'invite')
+   Close:  Esc, backdrop click, any [data-modal-close] element, or the server: HX-Trigger {"nec:modal-close": "invite"}
+   ============================================================ -#}
+
+{% macro modal_trigger_attrs(id) -%}x-data @click="$dispatch('nec-modal-open', '{{ id }}')" aria-haspopup="dialog" aria-controls="{{ id }}"{%- endmacro %}
+
+{% macro modal_button(id, label, style='ghost', icon_name=None) -%}
+<button type="button" class="{{ UI.main_button if style == 'primary' else (UI.danger if style == 'danger' else UI.ghost) }}" {{ modal_trigger_attrs(id) }}>{% if icon_name %}{{ icon(icon_name, 16) }}{% endif %}{{ label }}</button>
+{%- endmacro %}
+
+{#- Generic dialog. body/footer are captured blocks:
+      {% set body %}...{% endset %}{% set footer %}...{% endset %}{{ modal('id', 'Title', body, footer) }}
+    size: sm | md | lg -#}
+{% macro modal(id, title, body='', footer='', size='md', description='', body_attrs='') -%}
+<dialog id="{{ id }}" x-data="necDialog('{{ id }}')" @close="closed()" @click="backdrop($event)" aria-labelledby="{{ id }}-title" {% if description %}aria-describedby="{{ id }}-desc"{% endif %}
+        class="{{ UI.panel }} fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] {{ {'sm': 'max-w-sm', 'md': 'max-w-lg', 'lg': 'max-w-2xl'}[size] }} overflow-auto p-5 text-ink shadow-xl backdrop:bg-slate-900/35">
+  <div class="mb-3 flex items-start justify-between gap-2">
+    <div><h2 id="{{ id }}-title" class="text-xl font-bold">{{ title }}</h2>{% if description %}<p id="{{ id }}-desc" class="mt-0.5 text-sm text-muted">{{ description }}</p>{% endif %}</div>
+    <button type="button" class="{{ UI.quiet }} -mt-1 -mr-2 w-11 shrink-0 px-0" aria-label="Close" data-modal-close>{{ icon('x', 20) }}</button>
+  </div>
+  <div id="{{ id }}-body" {{ body_attrs|safe }}>{{ body }}</div>
+  {% if footer %}<div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{{ footer }}</div>{% endif %}
+</dialog>
+{%- endmacro %}
+
+{#- Confirmation dialog. `confirm_attrs` = raw attributes for the confirm button (usually hx-post/hx-delete + hx-target/hx-swap).
+    tone: danger (red button, warning icon) | primary. -#}
+{% macro confirm_dialog(id, title, message, confirm_label='Confirm', tone='danger', confirm_attrs='', cancel_label='Cancel') -%}
+{% set body %}
+<div class="flex gap-3"><span class="grid size-10 shrink-0 place-items-center rounded-full {{ TONES.red.soft if tone == 'danger' else TONES.indigo.soft }}">{{ icon('triangle-alert' if tone == 'danger' else 'info', 20) }}</span><p class="pt-1.5 text-muted">{{ message }}</p></div>
+{% endset %}
+{% set footer %}
+<button type="button" class="{{ UI.ghost }}" data-modal-close>{{ cancel_label }}</button>
+<button type="button" class="{{ UI.danger if tone == 'danger' else UI.main_button }}" data-modal-close {{ confirm_attrs|safe }}>{{ confirm_label }}</button>
+{% endset %}
+{{ modal(id, title, body, footer, 'sm') }}
+{%- endmacro %}
+
+{#- Form modal: the form is fetched from `load_url` every time the dialog opens (fresh state, server-driven).
+    The form partial should end with a success state or send HX-Trigger {"nec:modal-close": id}. -#}
+{% macro form_modal(id, title, load_url, description='', size='md') -%}
+{% set body %}
+<div hx-get="{{ load_url }}" hx-trigger="nec-modal-open[detail=='{{ id }}'] from:window" hx-target="this" hx-swap="innerHTML" id="{{ id }}-content">
+  <div role="status" aria-busy="true" class="animate-pulse space-y-3"><span class="sr-only">Loading form</span><div class="h-11 rounded bg-base"></div><div class="h-11 rounded bg-base"></div><div class="h-11 rounded bg-base"></div></div>
+</div>
+{% endset %}
+{{ modal(id, title, body, '', size, description) }}
+{%- endmacro %}

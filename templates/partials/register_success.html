@@ -1,0 +1,2 @@
+{% from "necaa/forms.html" import form_success %}
+{{ form_success('You\u2019re registered, ' ~ name.split()[0] ~ '!', 'Walk & Talk 2026 · ' ~ (1 + guests) ~ (' seat' if guests == 0 else ' seats') ~ ' reserved. We\u2019ve emailed your confirmation.', 'Register another person', 'hx-get="/demo/register/form" hx-target="#register-box" hx-swap="innerHTML"') }}

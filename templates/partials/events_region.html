@@ -1,0 +1,5 @@
+{% from "necaa/events.html" import event_grid %}
+{% from "necaa/filters.html" import filter_chips, result_count %}
+{{ event_grid(items, True, '/demo/events/', 'md:grid-cols-2 xl:grid-cols-3', 'event-filters') }}
+{{ filter_chips('event-filters', filters, values, oob=True) }}
+{{ result_count('event-filters', items|length, 'events', oob=True) }}

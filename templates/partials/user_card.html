@@ -1,0 +1,3 @@
+{% from "necaa/users.html" import user_card, permission_list %}
+{{ user_card(user, roles, viewer, '/demo/users/' ~ user.id ~ '/role', 'perm-modal', '/demo/users/' ~ user.id ~ '/status') }}
+{{ permission_list(user, permissions, '/demo/users/' ~ user.id ~ '/permissions/', can(viewer, 'users.manage'), oob=True) }}

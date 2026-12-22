@@ -1,0 +1,17 @@
+{% from "necaa/tables.html" import table_region %}
+{% from "necaa/filters.html" import filter_chips, result_count %}
+{%- set hx = {"get": "/demo/alumni", "target": "#alumni", "include": "#alumni-filters", "indicator": "#alumni-wrap"} -%}
+{%- set clear = 'data-clear-filter="*" data-clear-form="alumni-filters"' -%}
+{% call(row) table_region('alumni', columns, rows, hx, sort, dir, page, pages, total, per_page, state, caption='Alumni directory', empty_title='No alumni match', empty_text='Try a different name, or clear the filters to see everyone.', clear_attrs=clear, selectable=True, bulk_url='/demo/alumni/bulk') %}
+  <div class="inline-flex items-center justify-end gap-0.5">
+    <a href="mailto:{{ row.email }}" class="inline-grid size-10 place-items-center rounded-lg text-muted hover:bg-indigo-50 hover:text-ink" aria-label="Email {{ row.name }}">{{ icon('mail', 16) }}</a>
+    <button type="button" class="inline-grid size-10 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove {{ row.name }}"
+            @click="$dispatch('nec-single-remove', { id: {{ row.id }}, name: '{{ row.name|e }}' })">{{ icon('trash-2', 15) }}</button>
+  </div>
+{% endcall %}
+{% if not initial %}
+{{ filter_chips('alumni-filters', filters, values, oob=True) }}
+{{ result_count('alumni-filters', total, 'alumni', oob=True) }}
+<input type="hidden" name="sort" id="alumni-filters-sort" value="{{ sort }}" hx-swap-oob="true" />
+<input type="hidden" name="dir" id="alumni-filters-dir" value="{{ dir }}" hx-swap-oob="true" />
+{% endif %}

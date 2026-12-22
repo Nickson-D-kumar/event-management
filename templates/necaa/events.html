@@ -1,0 +1,155 @@
+{#- ============================================================
+   6. CALENDAR & EVENT CARDS
+   {% from "necaa/events.html" import event_card, event_grid, event_status, calendar_month, calendar_mini, event_empty %}
+
+   event = {"id", "title", "short", "chapter", "type", "venue", "date" (datetime), "cap", "reg", "image", "tone"}
+   status = (key, label, tone) tuple; key is one of: live | open | filling | registered | sold_out | completed
+   ============================================================ -#}
+
+{% macro event_status(status) -%}
+<span class="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-bold shadow-sm {{ 'bg-emerald-50 text-emerald-900' if status[0] == 'live' else TONES[status[2]].soft }}">
+  <span class="size-1.5 rounded-full {{ TONES[status[2]].dot }} {{ 'animate-pulse' if status[0] == 'live' else '' }}" aria-hidden="true"></span>{{ status[1] }}
+</span>
+{%- endmacro %}
+
+{#- Event card. compact=True: photo header (dashboard "Active events" style). compact=False: date block (list style).
+    register_url: POST target for the Register button (HTMX swaps this card for the updated one). -#}
+{% macro event_card(event, status, compact=True, register_url=None, href='#', prefix='event', detail_url=None) -%}
+{% set left = [event.cap - event.reg, 0]|max %}
+{% set reg = (register_url ~ ('&' if '?' in register_url else '?') ~ 'prefix=' ~ prefix ~ '&compact=' ~ (1 if compact else 0)) if register_url else '' %}
+{% set d_url = detail_url or ('/demo/events/' ~ event.id ~ '/detail') %}
+<article id="{{ prefix }}-{{ event.id }}" class="{{ UI.panel }} group relative m-0 flex flex-col overflow-hidden p-0 {{ 'opacity-75' if status[0] == 'cancelled' else '' }}">
+  {% if compact %}
+  <div class="relative isolate overflow-hidden bg-linear-to-br {{ BANNERS[event.tone] }} h-[108px]">
+    {% if event.image %}<img src="{{ static_url('images/' ~ event.image ~ '.webp') }}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover" />{% endif %}
+    <span class="absolute bottom-2 left-3">{{ event_status(status) }}</span>
+  </div>
+  {% endif %}
+  <div class="flex flex-1 gap-3 p-3.5 {{ '' if compact else 'items-start' }}">
+    {% if not compact %}<div class="grid w-14 shrink-0 place-items-center rounded-lg py-2 {{ TONES[event.tone].soft }}"><span class="text-xs font-bold uppercase">{{ event.date.strftime('%b') }}</span><b class="text-2xl leading-none">{{ event.date.day }}</b></div>{% endif %}
+    <div class="min-w-0 flex-1">
+      <div class="mb-2 flex flex-wrap items-center gap-1.5"><span class="rounded px-2 py-0.5 text-xs font-semibold {{ TONES[event.tone].soft }}">{{ event.chapter }}</span>{% if not compact %}<span class="rounded bg-base px-2 py-0.5 text-xs text-muted">{{ event.type }}</span>{{ event_status(status) }}{% endif %}{% if event.online_url %}<span class="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800">Hybrid</span>{% endif %}</div>
+      <h3 class="leading-snug font-bold"><button type="button" class="text-left hover:text-indigo-800 hover:underline" hx-get="{{ d_url }}" hx-target="#event-detail-modal-content" hx-swap="innerHTML" @click="$dispatch('nec-modal-open', 'event-detail-modal')">{{ event.title }}</button></h3>
+      {% if not compact and event.description %}<p class="mt-1 text-sm text-muted">{{ event.description }}</p>{% endif %}
+      {% if compact %}<p class="mt-2 flex items-center gap-1.5 text-sm text-muted">{{ icon('calendar-days', 14) }}{{ event.date.day }} {{ event.date.strftime('%b') }} &middot; {{ event.date.strftime('%I:%M %p').lstrip('0') }}</p>{% endif %}
+      <p class="mt-1.5 flex items-start gap-1.5 text-sm text-muted">{{ icon('map-pin', 14, 'mt-0.5') }}<span>{{ event.venue }}</span></p>
+      <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-base" role="progressbar" aria-label="Seats filled" aria-valuemin="0" aria-valuemax="{{ event.cap }}" aria-valuenow="{{ event.reg }}"><div class="h-full rounded-full {{ TONES[event.tone].bar }}" style="width: {{ (event.reg / event.cap * 100)|round|int }}%"></div></div>
+    </div>
+  </div>
+  <div class="flex items-center justify-between gap-1 border-t border-edge px-3">
+    <span class="flex items-center gap-1.5 text-sm text-muted">{{ icon('ticket', 15) }}{{ left }} seats left</span>
+    <div class="flex items-center">
+      <button type="button" x-data="{ saved: false }" @click="saved = !saved" :aria-pressed="saved.toString()" :class="saved ? 'text-pink-700!' : ''" class="{{ UI.quiet }} w-11 px-0" aria-label="Save {{ event.title }}">
+        <span x-show="!saved">{{ icon('heart', 16) }}</span><span x-show="saved" x-cloak>{{ icon('heart', 16, 'fill-current') }}</span></button>
+      {% if register_url and status[0] in ('open', 'filling') %}
+      <button type="button" class="{{ UI.main_button }} my-1 min-h-9 px-3 text-sm" hx-post="{{ reg }}" hx-target="#{{ prefix }}-{{ event.id }}" hx-swap="outerHTML" hx-disabled-elt="this" aria-label="Register for {{ event.title }}">
+        <span class="nec-ind-hide inline-flex items-center gap-1.5">Register</span><span class="nec-ind items-center gap-1.5">{{ icon('loader-circle', 15, 'nec-spin') }}Saving&hellip;</span></button>
+      {% elif status[0] == 'registered' %}<span class="inline-flex min-h-9 items-center gap-1.5 px-2 text-sm font-bold text-indigo-800">{{ icon('check', 15) }}Registered</span>
+      {% elif status[0] == 'sold_out' %}<button type="button" class="{{ UI.ghost }} my-1 min-h-9 px-3 text-sm" hx-post="{{ reg }}&waitlist=1" hx-swap="none">Join waitlist</button>
+      {% elif status[0] == 'closed' %}<span class="px-2 text-xs font-semibold text-muted">Closed</span>{% endif %}
+      <button type="button" class="{{ UI.quiet }} w-11 px-0" aria-label="Open {{ event.title }}" hx-get="{{ d_url }}" hx-target="#event-detail-modal-content" hx-swap="innerHTML" @click="$dispatch('nec-modal-open', 'event-detail-modal')">{{ icon('arrow-up-right', 17) }}</button>
+    </div>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro event_empty(message='No events match your filters.', form_id='') -%}
+<div class="{{ UI.panel }} p-6 text-center">
+  <span class="mx-auto grid size-10 place-items-center rounded-full bg-base text-muted">{{ icon('calendar-days', 20) }}</span>
+  <h3 class="mt-3 font-bold">No events found</h3><p class="mx-auto mt-1 max-w-sm text-muted">{{ message }}</p>
+  {% if form_id %}<button type="button" class="{{ UI.ghost }} mt-3" data-clear-filter="*" data-clear-form="{{ form_id }}">{{ icon('rotate-ccw', 16) }} Clear filters</button>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- events = list of (event, status) pairs -#}
+{% macro event_grid(items, compact=True, register_url_for=None, cols='md:grid-cols-2 xl:grid-cols-3', form_id='', prefix='event') -%}
+{% if items %}<div class="grid gap-3 {{ cols }}">{% for e, st in items %}{{ event_card(e, st, compact, (register_url_for ~ e.id ~ '/register') if register_url_for else None, '#', prefix) }}{% endfor %}</div>{% else %}{{ event_empty(form_id=form_id) }}{% endif %}
+{%- endmacro %}
+
+{#- Full calendar (the approved creative month grid). cal = calendar_days(year, month, events, selected)
+    hx: {"month": "/calendar", "day": "/calendar/day/", "target": "#day-events"} -#}
+{% macro calendar_month(cal, hx, id='cal') -%}
+<section id="{{ id }}" class="nec-cal {{ UI.panel }} overflow-hidden" aria-label="{{ cal.title }} {{ cal.year }} calendar">
+  <div class="flex flex-wrap items-center justify-between gap-3 bg-linear-to-r from-[#1b1c4d] via-[#4b2fa8] to-[#00a3a3] px-4 py-3 text-white">
+    <h3 class="text-2xl font-extrabold tracking-tight">{{ cal.title }} <span class="text-white/70">{{ cal.year }}</span></h3>
+    <div class="flex items-center gap-1">
+      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Previous month" hx-get="{{ hx.month }}?month={{ cal.prev }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-left', 18) }}</button>
+      <button type="button" class="min-h-11 rounded-lg border border-white/30 bg-white/10 px-3 font-semibold hover:bg-white/20" hx-get="{{ hx.month }}" hx-target="#{{ id }}" hx-swap="outerHTML">Today</button>
+      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Next month" hx-get="{{ hx.month }}?month={{ cal.next }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-right', 18) }}</button>
+    </div>
+  </div>
+  <div class="grid grid-cols-7 gap-1 px-2 pt-2 sm:gap-2 sm:px-3" aria-hidden="true">{% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<span class="py-1 text-center text-[11px] font-extrabold tracking-wider uppercase {{ 'text-red-700' if loop.index > 5 else 'text-muted' }}">{{ d }}</span>{% endfor %}</div>
+  <div class="grid grid-cols-7 gap-1 p-2 sm:gap-2 sm:p-3">
+    {% for d in cal.days %}
+    {% set ev = d.events[0] if d.events else None %}
+    <button type="button" class="day {{ 'is-out' if not d.in_month }} {{ 'is-past' if d.is_past }} {{ 'is-today' if d.is_today }} {{ 'is-selected' if d.is_selected }} {{ 'is-weekend' if d.is_weekend }} {{ 'has-event' if ev }}"
+            {% if ev %}style="--c: {{ TONE_HEX[ev.tone] }}; --img: {{ ("url('" ~ static_url('images/' ~ ev.image ~ '.webp') ~ "')") if ev.image else 'none' }}"{% endif %} data-n="{{ d.num }}"
+            hx-get="{{ hx.day }}{{ d.iso }}" hx-target="{{ hx.target }}" hx-swap="innerHTML" aria-pressed="{{ 'true' if d.is_selected else 'false' }}"
+            aria-label="{{ d.date.strftime('%A') }} {{ d.date.day }} {{ d.date.strftime('%B') }}{{ ', today' if d.is_today }}{{ ', ' ~ d.events|length ~ (' event' if d.events|length == 1 else ' events') if d.events }}">
+      <span class="num">{{ d.num }}</span>
+      {% if ev %}<span class="ring" style="--p: {{ (ev.reg / ev.cap * 100)|round|int }}" aria-hidden="true"><i>{{ (ev.reg / ev.cap * 100)|round|int }}%</i></span>
+      {% for e in d.events %}<span class="chip"><span class="block truncate">{{ e.short }}</span><small class="font-normal opacity-85">{{ [e.cap - e.reg, 0]|max }} left</small></span>{% endfor %}{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+  <div class="flex flex-wrap items-center gap-2 border-t border-edge bg-sidebar px-4 py-2 text-xs text-muted">
+    <span>Ring = seats filled &middot; photo tiles = event days &middot; weekends tinted</span>
+    {% for t, n in [('cyan', 'Community'), ('violet', 'Social'), ('green', 'Technology'), ('amber', 'Career')] %}<span class="rounded px-2 py-0.5 font-semibold {{ TONES[t].soft }}">{{ n }}</span>{% endfor %}
+  </div>
+</section>
+{%- endmacro %}
+
+{#- Compact month widget (dashboard sidebar style). -#}
+{% macro calendar_mini(cal, link='#', hx_url=None, id='mini-cal') -%}
+<section id="{{ id }}" class="{{ UI.panel }} p-3.5" aria-label="{{ cal.title }} {{ cal.year }}">
+  <div class="mb-2 flex items-center justify-between gap-2">
+    <h3 class="font-bold"><a href="{{ link }}" class="hover:text-indigo-800 hover:underline">{{ cal.title }} {{ cal.year }}</a></h3>
+    {% if hx_url %}
+    {% set sep = '&' if '?' in hx_url else '?' %}
+    <div class="flex items-center gap-1">
+      <button type="button" class="grid size-8 place-items-center rounded-lg border border-edge text-muted hover:bg-indigo-50 hover:text-ink" aria-label="Previous month" hx-get="{{ hx_url }}{{ sep }}month={{ cal.prev }}" hx-target="#{{ id }}" hx-swap="outerHTML">{{ icon('chevron-left', 15) }}</button>
+      <button type="button" class="grid size-8 place-items-center rounded-lg border border-edge text-muted hover:bg-indigo-50 hover:text-ink" aria-label="Next month" hx-get="{{ hx_url }}{{ sep }}month={{ cal.next }}" hx-target="#{{ id }}" hx-swap="outerHTML">{{ icon('chevron-right', 15) }}</button>
+    </div>
+    {% else %}
+    <a href="{{ link }}" class="text-sm font-semibold text-indigo-800 hover:underline">Open calendar</a>
+    {% endif %}
+  </div>
+  <div class="grid grid-cols-7 text-center text-xs" role="grid">
+    {% for d in ['M','T','W','T','F','S','S'] %}<span class="py-1 font-bold text-muted" aria-hidden="true">{{ d }}</span>{% endfor %}
+    {% for d in cal.days %}<span role="gridcell" class="relative grid h-9 place-items-center rounded-full text-sm {{ 'text-muted/50' if not d.in_month else '' }} {{ 'bg-indigo-700 font-bold text-white' if d.is_today else '' }}" {% if d.is_today %}aria-current="date"{% endif %}>{{ d.num }}{% if d.events %}<span class="absolute bottom-0.5 size-1.5 rounded-full {{ 'bg-white' if d.is_today else TONES[d.events[0].tone].dot }}" aria-label="{{ d.events|length }} event"></span>{% endif %}</span>{% endfor %}
+  </div>
+</section>
+{%- endmacro %}
+
+{#- 7-day week schedule view. -#}
+{% macro calendar_week(week_days, hx_day_url, target) -%}
+<section class="{{ UI.panel }} overflow-hidden" aria-label="Weekly schedule">
+  <div class="divide-y divide-edge">
+    {% for d in week_days %}
+    <div class="flex flex-col gap-2 p-3.5 sm:flex-row sm:items-center sm:justify-between {{ 'bg-indigo-50/40' if d.is_today else '' }}">
+      <div class="flex items-center gap-3">
+        <div class="grid size-11 shrink-0 place-items-center rounded-lg {{ 'bg-indigo-700 text-white' if d.is_today else 'bg-base text-ink' }}">
+          <span class="text-[10px] font-bold uppercase leading-none">{{ d.date.strftime('%a') }}</span>
+          <b class="text-base leading-none">{{ d.num }}</b>
+        </div>
+        <div>
+          <p class="font-bold">{{ d.date.strftime('%A') }}, {{ d.date.day }} {{ d.date.strftime('%B') }}{% if d.is_today %} <span class="ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-semibold text-indigo-900">Today</span>{% endif %}</p>
+          {% if d.events %}
+          <div class="mt-1 flex flex-wrap gap-1.5">
+            {% for e in d.events %}
+            <button type="button" class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold {{ TONES[e.tone].soft }} hover:brightness-95" hx-get="/demo/events/{{ e.id }}/detail" hx-target="#event-detail-modal-content" hx-swap="innerHTML" @click="$dispatch('nec-modal-open', 'event-detail-modal')">
+              {{ e.title }} &middot; {{ e.chapter }}
+            </button>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="text-sm text-muted">No scheduled events</p>
+          {% endif %}
+        </div>
+      </div>
+      <button type="button" class="{{ UI.ghost }} min-h-9 shrink-0 px-3 text-xs" hx-get="{{ hx_day_url }}{{ d.iso }}" hx-target="{{ target }}" hx-swap="innerHTML">Inspect day</button>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{%- endmacro %}

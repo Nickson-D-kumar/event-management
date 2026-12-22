@@ -1,0 +1,13 @@
+{% from "necaa/forms.html" import form_shell, field, select_field, submit_button, error_summary %}
+{% call form_shell('quick-checkin-form', 'hx-post="/demo/checkin/quick" hx-target="#quick-checkin-modal-content" hx-swap="innerHTML"', 'Quick check-in') %}
+  {{ error_summary(errors, {'event_id': 'Event', 'attendee': 'Attendee name or pass'}, 'qc-') }}
+  {{ select_field('event_id', 'Event', event_options, values.get('event_id', default_event_id), errors.get('event_id'), True, id='qc-event_id') }}
+  {{ field('attendee', 'Attendee name or pass ID', value=values.get('attendee'), error=errors.get('attendee'), required=True, placeholder='e.g. Priya Raman or NEC-2014-88', id='qc-attendee') }}
+  <div class="flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
+    <a href="/?tab=checkins" class="text-sm font-semibold text-indigo-800 hover:underline">Open full registration &rarr;</a>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row">
+      <button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>
+      {{ submit_button('Mark checked in', 'Checking in\u2026', 'qr-code') }}
+    </div>
+  </div>
+{% endcall %}

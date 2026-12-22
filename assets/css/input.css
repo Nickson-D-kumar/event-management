@@ -1,0 +1,90 @@
+/*
+ * NEC AA components stylesheet (Tailwind CSS v4).
+ *
+ * - Design tokens below are copied 1:1 from the approved NEC AA app (src/index.css).
+ * - Preflight is NOT imported. A scoped, equivalent reset lives under `.nec-ui`, so nothing outside
+ *   a `.nec-ui` wrapper is touched. The main app already has Preflight, so inside it the reset is a no-op.
+ * - Build:  npm run build:css      (output: static/css/necaa-components.css)
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../../templates";
+@source "../../static/js/necaa.js";
+@source "../../necaa_ui.py";
+
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/manrope-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@theme {
+  --font-sans: 'Manrope', system-ui, sans-serif;
+  --color-base: #f4f6fb;
+  --color-sidebar: #fbfcff;
+  --color-panel: #ffffff;
+  --color-edge: #d9dfec;
+  --color-muted: #4f5b72;
+  --color-ink: #17213a;
+  --color-accent: #5145c9;
+  --animate-count: count-in .22s ease-out;
+  --animate-toast-in: toast-in .2s ease-out;
+  @keyframes count-in { from { transform: translateY(4px) scale(.9); } to { transform: translateY(0) scale(1); } }
+  @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+}
+
+@layer base {
+  .nec-ui { --radius-ui: 0.65rem; font-family: var(--font-sans); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  .nec-ui *, .nec-ui ::before, .nec-ui ::after { box-sizing: border-box; border: 0 solid; border-color: currentColor; }
+  .nec-ui :where(h1,h2,h3,h4,h5,h6) { font-size: inherit; font-weight: inherit; margin: 0; }
+  .nec-ui :where(p,ul,ol,dl,dd,figure,blockquote) { margin: 0; }
+  .nec-ui :where(ul,ol) { list-style: none; padding: 0; }
+  .nec-ui :where(a) { color: inherit; text-decoration: inherit; }
+  .nec-ui :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; margin: 0; }
+  .nec-ui :where(button, [role='button']) { cursor: pointer; background: transparent; }
+  .nec-ui :where(button:disabled) { cursor: not-allowed; }
+  .nec-ui :where(svg, img) { display: block; max-width: 100%; }
+  .nec-ui :where(table) { border-collapse: collapse; text-indent: 0; border-color: inherit; }
+  .nec-ui :where(dialog) { color: inherit; }
+  .nec-ui [hidden], .nec-ui [x-cloak] { display: none !important; }
+  .nec-ui :where(a, button, input, select, textarea, summary, [role='button'], [role='tab'], [role='switch']):focus-visible {
+    outline: 2px solid currentColor; outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nec-ui *, .nec-ui ::before, .nec-ui ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  /* HTMX loading helpers (htmx's own indicator CSS is disabled via <meta name="htmx-config">). */
+  .nec-ind { display: none; }
+  .htmx-request .nec-ind, .htmx-request.nec-ind { display: inline-flex; }
+  .htmx-request .nec-ind-hide, .htmx-request.nec-ind-hide { display: none; }
+  .nec-spin { animation: nec-spin 1s linear infinite; }
+  @keyframes nec-spin { to { transform: rotate(360deg); } }
+
+  /* Calendar tiles: same look as the approved Calendar page. Scoped to .nec-cal. */
+  .nec-cal .day { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: .2rem; min-height: 6.5rem; padding: .5rem; border-radius: 14px; text-align: left; cursor: pointer;
+    background: #f5f6fa radial-gradient(#dfe3ee 1px, transparent 1px) 0 0 / 10px 10px; transition: transform .18s, box-shadow .18s; }
+  .nec-cal .day.is-weekend { background-color: #fdf3f3; }
+  .nec-cal .day.is-out { opacity: .4; }
+  .nec-cal .day.is-past:not(.has-event) { opacity: .6; }
+  .nec-cal .day:not(.has-event):hover { transform: translateY(-3px); background-color: #efeaff; box-shadow: 0 8px 18px rgba(100,53,201,.18); }
+  .nec-cal .day .num { font-size: 1.1rem; font-weight: 800; align-self: flex-start; }
+  .nec-cal .day.has-event { color: #fff; background: linear-gradient(155deg, var(--c), color-mix(in srgb, var(--c) 40%, #151540)); box-shadow: 0 8px 20px color-mix(in srgb, var(--c) 45%, transparent); }
+  .nec-cal .day.has-event::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--img, none) center / cover; opacity: .38; mix-blend-mode: luminosity; transition: transform .4s; }
+  .nec-cal .day.has-event::after { content: attr(data-n); position: absolute; right: .2rem; bottom: -1rem; z-index: -1; font-size: 4.8rem; font-weight: 900; line-height: 1; opacity: .13; }
+  .nec-cal .day.has-event:hover { transform: translateY(-4px) rotate(-1.2deg) scale(1.04); z-index: 3; }
+  .nec-cal .day.has-event.is-past { filter: saturate(.55); }
+  .nec-cal .day.is-today { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #6d3fd1, 0 10px 24px rgba(100,53,201,.35); }
+  .nec-cal .day.is-today:not(.has-event) .num { background: #6d3fd1; color: #fff; padding: 0 .5rem; border-radius: 1rem; }
+  .nec-cal .day.is-selected { outline: 3px solid #fff; outline-offset: -5px; }
+  .nec-cal .ring { position: absolute; right: .4rem; top: .4rem; width: 2.3rem; height: 2.3rem; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#fff calc(var(--p) * 1%), rgba(255,255,255,.28) 0); }
+  .nec-cal .ring i { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; background: rgba(15,15,55,.8); font: 800 .55rem/1 var(--font-sans); font-style: normal; }
+  .nec-cal .chip { margin-top: auto; width: 100%; padding: .2rem .4rem; border-left: 3px solid #fff; border-radius: .3rem; background: rgba(255,255,255,.2); backdrop-filter: blur(5px); color: #fff; text-align: left; font-size: .72rem; font-weight: 700; }
+  @media (max-width: 640px) { .nec-cal .day { min-height: 4.2rem; padding: .25rem; border-radius: 10px; } .nec-cal .ring { display: none; } .nec-cal .chip small { display: none; } }
+}

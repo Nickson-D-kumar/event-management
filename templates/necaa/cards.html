@@ -1,0 +1,62 @@
+{#- ============================================================
+   1. DASHBOARD CARDS
+   {% from "necaa/cards.html" import stat_card, stat_slot, stat_card_loading, stat_card_empty, stat_card_error %}
+   ============================================================ -#}
+
+{#- Statistic card. Same markup/classes as the approved "At a glance" cards.
+    variant: default | accent (tone-coloured left edge) | progress (adds a bar, needs `progress` 0-100)
+    status: optional text next to a coloured dot (e.g. "Live"), status_tone: green|amber|red|slate|cyan|violet|indigo
+    trend: optional short text, e.g. "+12 this week" -#}
+{% macro stat_card(label, value, note='', icon_name='calendar-days', tone='violet', variant='default', status=None, status_tone='green', progress=None, trend=None, href=None) -%}
+<article class="{{ UI.panel }} relative p-3 {{ 'border-l-4 ' ~ TONES[tone].border if variant == 'accent' else '' }}">
+  <div class="flex items-start justify-between gap-2">
+    <span class="grid size-8 place-items-center rounded-md {{ TONES[tone].soft }}">{{ icon(icon_name, 16) }}</span>
+    {% if status %}<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><span class="size-1.5 rounded-full {{ TONES[status_tone].dot }}" aria-hidden="true"></span>{{ status }}</span>{% endif %}
+  </div>
+  <p class="mt-2 text-[26px] leading-none font-extrabold tracking-tight">{{ '{:,}'.format(value) if value is number else value }}</p>
+  <h3 class="mt-1.5 text-sm leading-tight font-semibold">{% if href %}<a href="{{ href }}" class="after:absolute after:inset-0 hover:text-indigo-800 hover:underline">{{ label }}</a>{% else %}{{ label }}{% endif %}</h3>
+  {% if note %}<p class="mt-1 text-sm leading-tight text-muted">{{ note }}</p>{% endif %}
+  {% if variant == 'progress' and progress is not none %}
+  <div class="mt-2.5 h-2 overflow-hidden rounded-full bg-base" role="progressbar" aria-valuenow="{{ progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ label }}"><div class="h-full rounded-full {{ TONES[tone].bar }}" style="width: {{ progress }}%"></div></div>
+  {% endif %}
+  {% if trend %}<p class="mt-1.5 text-xs font-semibold text-muted">{{ trend }}</p>{% endif %}
+</article>
+{%- endmacro %}
+
+{#- Loading skeleton (keeps the card's footprint so the layout does not jump). -#}
+{% macro stat_card_loading(label='Loading') -%}
+<article class="{{ UI.panel }} p-3" role="status" aria-busy="true">
+  <span class="sr-only">Loading {{ label }}</span>
+  <div class="animate-pulse" aria-hidden="true"><div class="size-8 rounded-md bg-base"></div><div class="mt-2 h-[26px] w-16 rounded bg-base"></div><div class="mt-2 h-3.5 w-28 rounded bg-base"></div><div class="mt-2 h-3 w-20 rounded bg-base"></div></div>
+</article>
+{%- endmacro %}
+
+{#- Empty state: nothing to count yet. `action_attrs` is raw attribute text for an optional button (e.g. 'hx-get="..."'). -#}
+{% macro stat_card_empty(label, message='No data yet', icon_name='inbox', action_label=None, action_attrs='') -%}
+<article class="{{ UI.panel }} p-3">
+  <span class="grid size-8 place-items-center rounded-md bg-base text-muted">{{ icon(icon_name, 16) }}</span>
+  <p class="mt-2 text-[26px] leading-none font-extrabold tracking-tight text-muted" aria-label="No value">&ndash;</p>
+  <h3 class="mt-1.5 text-sm leading-tight font-semibold">{{ label }}</h3>
+  <p class="mt-1 text-sm leading-tight text-muted">{{ message }}</p>
+  {% if action_label %}<button type="button" class="{{ UI.quiet }} mt-1 -ml-3 min-h-9" {{ action_attrs|safe }}>{{ action_label }}</button>{% endif %}
+</article>
+{%- endmacro %}
+
+{#- Error state with retry. `retry_attrs` e.g. 'hx-get="/stats/registrations" hx-target="#stat-registrations" hx-swap="outerHTML"'. -#}
+{% macro stat_card_error(label, message="Couldn't load this figure.", retry_attrs='') -%}
+<article class="{{ UI.panel }} border-red-200 p-3" role="alert">
+  <span class="grid size-8 place-items-center rounded-md {{ TONES.red.soft }}">{{ icon('circle-alert', 16) }}</span>
+  <h3 class="mt-2 text-sm leading-tight font-semibold">{{ label }}</h3>
+  <p class="mt-1 text-sm leading-tight text-red-900">{{ message }}</p>
+  <button type="button" class="{{ UI.quiet }} mt-1 -ml-3 min-h-9 text-red-900!" {{ retry_attrs|safe }}>{{ icon('refresh-cw', 14) }} Try again</button>
+</article>
+{%- endmacro %}
+
+{#- HTMX-driven slot. First render (content=None) shows the skeleton and fetches `url` on load.
+    The endpoint answers with the same macro and `content=<card html>`, which swaps itself in
+    (outerHTML) and re-arms polling when `refresh` (seconds) is set. -#}
+{% macro stat_slot(key, url, label='', refresh=0, content=None) -%}
+<div id="stat-{{ key }}" class="min-w-0" {% if content is none %}hx-get="{{ url }}" hx-swap="outerHTML" hx-trigger="load"{% elif refresh %}hx-get="{{ url }}" hx-swap="outerHTML" hx-trigger="every {{ refresh }}s"{% endif %} aria-live="polite">
+  {{ content if content is not none else stat_card_loading(label) }}
+</div>
+{%- endmacro %}

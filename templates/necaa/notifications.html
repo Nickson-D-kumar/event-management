@@ -1,0 +1,42 @@
+{#- ============================================================
+   8. NOTIFICATIONS
+   {% from "necaa/notifications.html" import alert, toast_region %}
+
+   Inline:  {{ alert('success', 'Saved', 'Your changes are live.', dismissible=True) }}
+   Toasts:  put {{ toast_region() }} once before </body>. Then
+              - Alpine:  $store.toasts.add({type: 'success', title: 'Saved', message: '...'})
+              - JS:      window.necToast('error', 'Title', 'Message')
+              - Server:  return html, 200, toast_trigger('success', 'Saved', 'Details')   (HX-Trigger header)
+   ============================================================ -#}
+
+{% macro alert(kind, title, message='', dismissible=False, actions='') -%}
+{% set a = ALERTS[kind] %}
+<div {% if dismissible %}x-data="{ open: true }" x-show="open" x-transition.opacity{% endif %} role="{{ a.role }}" class="flex items-start gap-3 rounded-lg border p-3 {{ a.box }}">
+  <span class="mt-0.5 {{ a.iconcls }}">{{ icon(a.icon, 18) }}</span>
+  <div class="min-w-0 flex-1"><p class="font-bold"><span class="sr-only">{{ kind|capitalize }}: </span>{{ title }}</p>{% if message %}<p class="mt-0.5 text-sm">{{ message }}</p>{% endif %}{% if actions %}<div class="mt-2 flex flex-wrap gap-2">{{ actions|safe }}</div>{% endif %}</div>
+  {% if dismissible %}<button type="button" class="-m-1.5 grid size-9 shrink-0 place-items-center rounded-lg hover:bg-black/5" aria-label="Dismiss {{ kind }} message" @click="open = false">{{ icon('x', 16) }}</button>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Single mount point for toasts. Renders from the Alpine store defined in static/js/necaa.js. -#}
+{% macro toast_region() -%}
+<div x-data class="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-stretch gap-2 p-3 sm:inset-x-auto sm:right-3 sm:bottom-3 sm:w-[24rem] sm:p-0" role="region" aria-label="Notifications" aria-live="polite">
+  <template x-for="t in $store.toasts.items" :key="t.id">
+    <div class="pointer-events-auto animate-toast-in flex items-start gap-3 rounded-lg border p-3 shadow-lg" :class="$store.toasts.box(t.type)" :role="t.type === 'error' || t.type === 'warning' ? 'alert' : 'status'"
+         @mouseenter="$store.toasts.pause(t.id)" @mouseleave="$store.toasts.resume(t.id)" @focusin="$store.toasts.pause(t.id)" @focusout="$store.toasts.resume(t.id)">
+      <span class="mt-0.5" :class="$store.toasts.tint(t.type)">
+        <template x-if="t.type === 'success'"><span>{{ icon('circle-check', 18) }}</span></template>
+        <template x-if="t.type === 'error'"><span>{{ icon('circle-alert', 18) }}</span></template>
+        <template x-if="t.type === 'warning'"><span>{{ icon('triangle-alert', 18) }}</span></template>
+        <template x-if="t.type === 'info'"><span>{{ icon('info', 18) }}</span></template>
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="font-bold"><span class="sr-only" x-text="t.type + ': '"></span><span x-text="t.title"></span></p>
+        <p class="mt-0.5 text-sm break-words" x-show="t.message" x-text="t.message"></p>
+        <a x-show="t.actionLabel && t.actionHref" :href="t.actionHref" class="mt-1.5 inline-block text-xs font-bold underline hover:no-underline" x-text="t.actionLabel"></a>
+      </div>
+      <button type="button" class="-m-1.5 grid size-9 shrink-0 place-items-center rounded-lg hover:bg-black/5" aria-label="Dismiss notification" @click="$store.toasts.remove(t.id)">{{ icon('x', 16) }}</button>
+    </div>
+  </template>
+</div>
+{%- endmacro %}

@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% from "necaa/cards.html" import stat_card, stat_slot %}
+{% from "necaa/navigation.html" import desktop_sidebar, mobile_nav %}
+{% from "necaa/filters.html" import filter_bar %}
+{% from "necaa/tables.html" import data_table %}
+{% from "necaa/events.html" import event_grid, calendar_mini %}
+{% from "necaa/modals.html" import modal, modal_button, confirm_dialog, form_modal, modal_trigger_attrs %}
+{% from "necaa/notifications.html" import alert %}
+{% from "necaa/users.html" import role_badge, status_indicator, avatar %}
+
+{% block title %}NEC AA Events · {{ active_tab|replace('checkins', 'My Check-ins')|capitalize }}{% endblock %}
+
+{% block body %}
+{% set mobile_right %}
+<div class="flex items-center gap-1">
+  <a href="/?tab=notifications&chapter={{ active_chapter }}" class="{{ UI.quiet }} relative w-11 px-0" aria-label="Notifications">
+    {{ icon('bell', 18) }}
+    <span class="absolute top-2.5 right-2.5 size-2 rounded-full bg-indigo-600" aria-hidden="true"></span>
+  </a>
+  <a href="/?tab=settings&chapter={{ active_chapter }}" class="inline-flex min-h-11 items-center px-1" aria-label="Account settings">
+    {{ avatar(viewer.name, 'size-8', 'indigo') }}
+  </a>
+</div>
+{% endset %}
+
+{% set chapter_href = '/?tab=' ~ active_tab ~ '&chapter=' %}
+{{ mobile_nav(nav_groups, active_tab, chapters, active_chapter, chapter_href, 'NEC AA Events', 'Alumni Association', '', mobile_right) }}
+
+<div class="lg:flex min-h-screen">
+  {{ desktop_sidebar(nav_groups, active_tab, chapters, active_chapter, chapter_href, 'NEC AA Events', 'Alumni Association') }}
+
+  <div class="flex min-w-0 flex-1 flex-col">
+    {# Desktop top header bar #}
+    <header class="nec-topbar sticky top-0 z-20 hidden items-center justify-between gap-4 px-6 lg:flex">
+      <form action="/" method="get" role="search" class="relative w-full" style="max-width: 24rem;">
+        <input type="hidden" name="tab" value="calendar" />
+        <input type="hidden" name="chapter" value="{{ active_chapter }}" />
+        <label for="topbar-search" class="sr-only">Search events or chapters</label>
+        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 16) }}</span>
+        <input id="topbar-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search events or chapters..." class="{{ UI.field }} min-h-10 pl-9 text-sm" />
+      </form>
+
+      <div class="flex items-center gap-3">
+        {# Notifications popover #}
+        <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+          <button type="button" class="{{ UI.quiet }} relative w-10 min-h-10 px-0" aria-label="Notifications" :aria-expanded="open.toString()" @click="open = !open">
+            {{ icon('bell', 18) }}
+            <span class="absolute top-2 right-2 size-2 rounded-full bg-indigo-600" aria-hidden="true"></span>
+          </button>
+          <div x-show="open" x-cloak class="{{ UI.panel }} absolute right-0 mt-2 w-80 p-3 shadow-xl">
+            <div class="mb-2 flex items-center justify-between">
+              <h3 class="font-bold">Notifications</h3>
+              <a href="/?tab=notifications&chapter={{ active_chapter }}" class="text-xs font-semibold text-indigo-800 hover:underline">View all</a>
+            </div>
+            <div class="space-y-2 text-sm">
+              <div class="rounded-lg bg-base p-2.5">
+                <p class="font-semibold">Walk &amp; Talk 2026 is live</p>
+                <p class="text-xs text-muted">{{ dash.turnout_checked }} attendees checked in today.</p>
+              </div>
+              <div class="rounded-lg bg-base p-2.5">
+                <p class="font-semibold">12 seats left</p>
+                <p class="text-xs text-muted">Walk &amp; Talk 2026 is filling fast.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {# Signed-in user menu #}
+        {% set parts = viewer.name.split() %}
+        {% set short_name = parts[0] ~ (' ' ~ parts[-1][0] ~ '.' if parts|length > 1 else '') %}
+        {% set short_role = 'Organizer' if viewer.role == 'organizer' else roles[viewer.role].label %}
+        <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+          <button type="button" class="flex items-center gap-2.5 rounded-lg px-2 py-1 text-left hover:bg-indigo-50" :aria-expanded="open.toString()" @click="open = !open">
+            {{ avatar(viewer.name, 'size-9', 'indigo') }}
+            <span class="leading-tight">
+              <b class="block text-sm font-bold text-ink">{{ short_name }}</b>
+              <span class="block text-xs text-muted">{{ short_role }}</span>
+            </span>
+          </button>
+          <div x-show="open" x-cloak class="{{ UI.panel }} absolute right-0 mt-2 w-60 p-2 shadow-xl">
+            <p class="{{ UI.eyebrow }} px-2 py-1">Signed in as</p>
+            {% for v in viewers %}
+            <button type="button" hx-post="/demo/viewer/{{ v.id }}" hx-swap="none" class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm hover:bg-indigo-50 {{ 'bg-indigo-50 font-semibold text-indigo-900' if v.id == viewer.id else '' }}">
+              <span>{{ v.name }}</span>
+              <span class="text-xs text-muted">{{ roles[v.role].label }}</span>
+            </button>
+            {% endfor %}
+            <div class="mt-1 border-t border-edge pt-1">
+              <a href="/?tab=settings&chapter={{ active_chapter }}" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-muted hover:bg-indigo-50 hover:text-ink">{{ icon('settings', 15) }} Settings &amp; roles</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full min-w-0 max-w-[1260px] flex-1 p-3 sm:p-5 xl:p-6">
+      {# Mobile search bar #}
+      <form action="/" method="get" role="search" class="relative mb-4 lg:hidden">
+        <input type="hidden" name="tab" value="calendar" />
+        <input type="hidden" name="chapter" value="{{ active_chapter }}" />
+        <label for="mobile-search" class="sr-only">Search events or chapters</label>
+        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 16) }}</span>
+        <input id="mobile-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search events or chapters..." class="{{ UI.field }} pl-9" />
+      </form>
+
+      {# ===================== TAB 1: DASHBOARD ===================== #}
+      {% if active_tab == 'dashboard' %}
+      <div class="nec-dash-grid">
+        <div class="min-w-0 space-y-6">
+          {# Hero banner #}
+          <section class="relative isolate overflow-hidden rounded-[var(--radius-ui)] border border-indigo-200 bg-linear-to-r from-[#fbfaff] via-[#f0edff] to-[#e6ebff] px-5 py-5 sm:px-7 sm:py-6" aria-label="Workspace overview">
+            <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+              <div class="min-w-0">
+                <p class="flex items-center gap-2 text-xs font-bold tracking-[.16em] text-indigo-800 uppercase">{{ icon('sparkles', 13) }} {{ active_chapter|upper }} WORKSPACE</p>
+                <h1 class="mt-1.5 text-[34px] leading-tight font-extrabold tracking-[-.045em]">Today<span class="text-indigo-700">.</span></h1>
+                <p class="mt-1 text-muted">{{ today_label }}</p>
+                <div class="mt-4">
+                  <button type="button" class="{{ UI.main_button }}" {{ modal_trigger_attrs('quick-checkin-modal') }}>{{ icon('plus', 16) }} Create / Quick Check-in</button>
+                </div>
+              </div>
+
+              <div class="nec-hero-art shrink-0 text-right">
+                <svg width="168" height="114" viewBox="0 0 168 114" fill="none" aria-hidden="true" class="ml-auto">
+                  <ellipse cx="84" cy="57" rx="74" ry="44" stroke="#C7D2FE" stroke-dasharray="3 4" />
+                  <circle cx="152" cy="30" r="4" fill="#4F46E5" />
+                  <circle cx="16" cy="84" r="3" fill="#059669" />
+                  <g transform="rotate(-7 84 57)">
+                    <rect x="34" y="14" width="100" height="84" rx="12" fill="#FFFFFF" stroke="#E0E7FF" stroke-width="1.5" />
+                    <path d="M34 26C34 19.3726 39.3726 14 46 14H122C128.627 14 134 19.3726 134 26V36H34V26Z" fill="#E0E7FF" />
+                    <circle cx="52" cy="25" r="3" fill="#A5B4FC" />
+                    <circle cx="116" cy="25" r="3" fill="#A5B4FC" />
+                    <rect x="46" y="47" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="63" y="47" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="80" y="47" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="97" y="47" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="114" y="47" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="46" y="62" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="63" y="62" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="80" y="62" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="97" y="62" width="11" height="9" rx="2.5" fill="#059669" />
+                    <rect x="114" y="62" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="46" y="77" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="63" y="77" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="80" y="77" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                    <rect x="97" y="77" width="11" height="9" rx="2.5" fill="#F1F5F9" />
+                  </g>
+                </svg>
+                <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><span class="size-1.5 rounded-full bg-emerald-600" aria-hidden="true"></span>Live overview</p>
+              </div>
+            </div>
+          </section>
+
+          {# At a glance #}
+          <section class="space-y-3" aria-labelledby="glance-h">
+            <h2 id="glance-h" class="text-lg font-bold tracking-tight">At a glance</h2>
+            <div class="nec-stat-grid">
+              {{ stat_card('Upcoming Events', dash.upcoming, dash.upcoming_note, 'calendar-days', 'violet', href='/?tab=calendar&chapter=' ~ active_chapter) }}
+              {{ stat_card('Registrations', dash.registrations, 'Total registrations', 'users', 'cyan', href='/?tab=alumni&chapter=' ~ active_chapter) }}
+              {{ stat_card('Live Check-ins', dash.checkins, 'Checked in today', 'qr-code', 'green', href='/?tab=checkins&chapter=' ~ active_chapter) }}
+              {{ stat_card('Open Slots', dash.slots, 'Seats remaining', 'ticket', 'amber', href='/?tab=calendar&chapter=' ~ active_chapter) }}
+            </div>
+          </section>
+
+          {# Active events #}
+          <section class="space-y-3" aria-labelledby="active-events-h">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="active-events-h" class="text-lg font-bold tracking-tight">Active events</h2>
+                <p class="text-muted">Happening now and coming up next.</p>
+              </div>
+              <a href="/?tab=calendar&chapter={{ active_chapter }}" class="inline-flex items-center gap-1 text-sm font-bold text-indigo-800 hover:underline">View calendar {{ icon('chevron-right', 15) }}</a>
+            </div>
+            {{ event_grid(dash.active_events, True, '/demo/events/', 'md:grid-cols-2 xl:grid-cols-3', '', 'ev-dash') }}
+          </section>
+        </div>
+
+        {# Right Rail #}
+        <aside class="nec-dash-rail" aria-label="Workspace widgets">
+          {% include 'partials/mini_calendar.html' %}
+
+          <section class="{{ UI.panel }} p-4" aria-label="Today's turnout">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="flex items-center gap-2 font-bold">{{ icon('chart-line', 16, 'text-muted') }} Today&rsquo;s turnout</h3>
+              <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-900">{{ dash.turnout_pct }}%</span>
+            </div>
+            <div class="mt-3 h-2 overflow-hidden rounded-full bg-base" role="progressbar" aria-valuenow="{{ dash.turnout_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Today's turnout">
+              <div class="h-full rounded-full bg-emerald-600" style="width: {{ dash.turnout_pct }}%"></div>
+            </div>
+            <p class="mt-2.5 text-sm text-muted"><b class="text-ink">{{ dash.turnout_checked }} / {{ dash.turnout_cap }}</b> checked in</p>
+          </section>
+
+          <section class="{{ UI.panel }} p-4" aria-label="Quick actions">
+            <h3 class="mb-3 font-bold">Quick actions</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" class="{{ UI.ghost }} justify-center px-2 text-sm" {{ modal_trigger_attrs('new-event-modal') }}>{{ icon('plus', 15) }} New event</button>
+              <button type="button" class="{{ UI.ghost }} justify-center px-2 text-sm" {{ modal_trigger_attrs('quick-checkin-modal') }}>{{ icon('qr-code', 15) }} Check-in</button>
+              <a href="/demo/export/registrations" class="{{ UI.ghost }} justify-center px-2 text-sm" x-data @click="necToast('success', 'Export ready', 'Downloading event registrations CSV.')">{{ icon('download', 15) }} Export</a>
+              <button type="button" class="{{ UI.ghost }} justify-center px-2 text-sm" x-data @click="if (navigator.clipboard) navigator.clipboard.writeText(window.location.href); necToast('success', 'Link copied', 'Workspace link copied to clipboard.')">{{ icon('share-2', 15) }} Share</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      {# ===================== TAB 2: CALENDAR & EVENTS ===================== #}
+      {% elif active_tab == 'calendar' %}
+      <div class="space-y-6" x-data="{ calView: 'month' }">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">Calendar &amp; Events</h1>
+            <p class="text-muted">Browse chapter schedules, pick a date to inspect events, or register directly.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-[var(--radius-ui)] border border-edge bg-panel p-0.5" role="tablist" aria-label="Calendar view">
+              <button type="button" role="tab" :aria-selected="(calView === 'month').toString()" @click="calView = 'month'" :class="calView === 'month' ? '{{ UI.selected }}' : 'text-muted'" class="rounded-md px-3 py-1.5 text-sm font-semibold">Month</button>
+              <button type="button" role="tab" :aria-selected="(calView === 'week').toString()" @click="calView = 'week'" :class="calView === 'week' ? '{{ UI.selected }}' : 'text-muted'" class="rounded-md px-3 py-1.5 text-sm font-semibold" hx-get="/demo/calendar/week" hx-target="#week-cal-box" hx-swap="innerHTML">Week</button>
+              <button type="button" role="tab" :aria-selected="(calView === 'list').toString()" @click="calView = 'list'" :class="calView === 'list' ? '{{ UI.selected }}' : 'text-muted'" class="rounded-md px-3 py-1.5 text-sm font-semibold">List</button>
+            </div>
+            {% if can(viewer, 'events.create') %}{{ modal_button('new-event-modal', 'New event', 'primary', 'plus') }}{% endif %}
+          </div>
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <div>
+            <div x-show="calView === 'month'">{% include 'partials/calendar.html' %}</div>
+            <div x-show="calView === 'week'" x-cloak id="week-cal-box"><div class="{{ UI.panel }} p-6 text-center text-muted">Loading week schedule…</div></div>
+            <div x-show="calView === 'list'" x-cloak>{{ event_grid(events_ctx['items'], False, '/demo/events/', 'grid-cols-1', 'event-filters', 'ev-cal-list') }}</div>
+          </div>
+          <div class="space-y-4">
+            <div id="day-events" aria-live="polite">{% include 'partials/day_events.html' %}</div>
+          </div>
+        </div>
+
+        <section class="space-y-3" aria-labelledby="events-dir-h">
+          <h2 id="events-dir-h" class="text-lg font-bold tracking-tight">All events</h2>
+          {{ filter_bar('event-filters', '/demo/events', '#event-results', event_filters, events_ctx['values'], '#event-results', 'Search events', 'Search by title, venue or chapter\u2026', events_ctx['items']|length, 'events') }}
+          <div id="event-results" class="relative" aria-live="polite">{{ event_grid(events_ctx['items'], True, '/demo/events/', 'md:grid-cols-2 xl:grid-cols-3', 'event-filters', 'ev-search') }}</div>
+        </section>
+      </div>
+
+      {# ===================== TAB 3: MY CHECK-INS & REGISTRATION ===================== #}
+      {% elif active_tab == 'checkins' %}
+      <div class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">My Check-ins &amp; Registration</h1>
+            <p class="text-muted">Register attendees for upcoming chapter events or check guests in at the venue.</p>
+          </div>
+          {{ modal_button('quick-checkin-modal', 'Quick check-in', 'primary', 'qr-code') }}
+        </div>
+
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <section class="{{ UI.panel }} min-w-0 p-4 sm:p-5" aria-labelledby="reg-form-h">
+            <h2 id="reg-form-h" class="mb-1 text-lg font-bold">Register for Walk &amp; Talk 2026</h2>
+            <p class="mb-4 text-muted">Cubbon Trail, Chennai &middot; Registration opens 8:30 AM</p>
+            <div id="register-box">{% with values={}, errors={}, labels=form.labels %}{% include 'partials/register_form.html' %}{% endwith %}</div>
+          </section>
+
+          <aside class="space-y-4 min-w-0">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-muted uppercase tracking-wider">Live metrics</h3>
+              <button type="button" class="{{ UI.quiet }} min-h-9 px-2 text-xs" hx-get="/demo/stats/checkins/reload" hx-target="#stat-checkins" hx-swap="outerHTML">{{ icon('refresh-cw', 14) }} Refresh</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
+              {{ stat_slot('checkins', '/demo/stats/checkins', 'Live Check-ins', refresh=30) }}
+              {{ stat_slot('slots', '/demo/stats/slots', 'Open Slots') }}
+            </div>
+            {{ alert('info', 'Check-in desk open', 'Volunteers should arrive by 8:00 AM at Cubbon Trail gate.') }}
+          </aside>
+        </div>
+
+        <section class="space-y-3" aria-labelledby="ev-list-h">
+          <h2 id="ev-list-h" class="text-lg font-bold tracking-tight">Upcoming &amp; past registrations</h2>
+          {{ event_grid(all_events, False, '/demo/events/', 'md:grid-cols-2 xl:grid-cols-3', '', 'ev-list') }}
+        </section>
+      </div>
+
+      {# ===================== TAB 4: ALUMNI DIRECTORY ===================== #}
+      {% elif active_tab == 'alumni' %}
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">Alumni Directory</h1>
+            <p class="text-muted">Search, filter, sort and manage chapter alumni across batches.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <a href="/demo/export/registrations" class="{{ UI.ghost }}" x-data @click="necToast('success', 'Export ready', 'Downloading chapter roster CSV.')">{{ icon('download', 16) }} Export CSV</a>
+            {{ modal_button('invite-user', 'Invite member', 'primary', 'user-plus') }}
+          </div>
+        </div>
+
+        <div class="nec-stat-grid">
+          {{ stat_card('Total alumni', alumni_stats.total, 'Registered members', 'users', 'indigo', trend='+6 this month') }}
+          {{ stat_card('Verified alumni', alumni_stats.verified, 'Identity confirmed', 'shield-check', 'green', status='Verified', status_tone='green') }}
+          {{ stat_card('Pending approvals', alumni_stats.pending, 'Awaiting verification', 'clock', 'amber', status='Needs review', status_tone='amber', href='/?tab=alumni&verification=Pending&chapter=' ~ active_chapter) }}
+          {{ stat_card('Active focus groups', alumni_stats.focus_groups, alumni_stats.chapters ~ ' active chapters', 'sparkles', 'violet') }}
+        </div>
+
+        {{ filter_bar('alumni-filters', '/demo/alumni', '#alumni', alumni_filters, alumni['values'], '#alumni-wrap', 'Search alumni', 'Search by name, email or department\u2026', alumni.total, 'alumni', {'sort': alumni.sort, 'dir': alumni.dir}) }}
+
+        {% call data_table('alumni', 'Alumni directory', 'Chapter alumni with role and status', alumni_columns) %}
+          {% with rows=alumni.rows, total=alumni.total, page=alumni.page, pages=alumni.pages, sort=alumni.sort, dir=alumni.dir, values=alumni['values'], columns=alumni_columns, filters=alumni_filters, per_page=8, state='ok', initial=True %}{% include 'partials/alumni_region.html' %}{% endwith %}
+        {% endcall %}
+
+        <div x-data="{ mode: 'single', targetId: '', targetIds: '', label: '' }"
+             @nec-single-remove.window="mode = 'single'; targetId = $event.detail.id; label = $event.detail.name; $dispatch('nec-modal-open', 'confirm-alumni-remove')"
+             @nec-bulk-remove.window="mode = 'bulk'; targetIds = $event.detail.ids; label = $event.detail.count + ' selected alumni'; $dispatch('nec-modal-open', 'confirm-alumni-remove')">
+          <dialog id="confirm-alumni-remove" x-data="necDialog('confirm-alumni-remove')" @close="closed()" @click="backdrop($event)" aria-labelledby="confirm-alumni-remove-title"
+                  class="{{ UI.panel }} fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-auto p-5 text-ink shadow-xl backdrop:bg-slate-900/35">
+            <div class="mb-3 flex items-start justify-between gap-2">
+              <h2 id="confirm-alumni-remove-title" class="text-xl font-bold">Confirm removal</h2>
+              <button type="button" class="{{ UI.quiet }} -mt-1 -mr-2 w-11 shrink-0 px-0" aria-label="Close" data-modal-close>{{ icon('x', 20) }}</button>
+            </div>
+            <div class="flex gap-3">
+              <span class="grid size-10 shrink-0 place-items-center rounded-full {{ TONES.red.soft }}">{{ icon('triangle-alert', 20) }}</span>
+              <p class="pt-1 text-muted">Remove <b class="text-ink" x-text="label"></b> from the chapter directory? This action cannot be undone.</p>
+            </div>
+            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" class="{{ UI.ghost }}" data-modal-close>Cancel</button>
+              <button type="button" x-show="mode === 'single'" class="{{ UI.danger }}" data-modal-close
+                      @click="htmx.ajax('DELETE', '/demo/alumni/' + targetId, { swap: 'none' }).then(() => htmx.trigger('#alumni-filters', 'submit'))">Remove</button>
+              <button type="button" x-show="mode === 'bulk'" class="{{ UI.danger }}" data-modal-close
+                      @click="htmx.ajax('POST', '/demo/alumni/bulk?action=remove', { target: '#alumni', include: '#alumni-filters', values: { ids: targetIds } })">Remove selected</button>
+            </div>
+          </dialog>
+        </div>
+      </div>
+
+      {# ===================== TAB 5: NOTIFICATIONS ===================== #}
+      {% elif active_tab == 'notifications' %}
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">Notifications</h1>
+            <p class="text-muted">Live event alerts, capacity warnings and workspace announcements.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            {{ modal_button('announcement-modal', 'Announcement', 'ghost', 'info') }}
+            <button type="button" class="{{ UI.ghost }}" x-data @click="necToast('success', 'All caught up', 'Notifications marked as read.')">{{ icon('check', 16) }} Mark all read</button>
+          </div>
+        </div>
+
+        <div class="nec-stat-grid">
+          {{ stat_card('Messages sent', 142, 'Event & chapter emails', 'mail', 'cyan', trend='98% delivered') }}
+          {{ stat_card('Pending verifications', alumni_stats.pending, 'Alumni awaiting review', 'clock', 'amber', status='Action needed', status_tone='amber', href='/?tab=alumni&verification=Pending&chapter=' ~ active_chapter) }}
+          {{ stat_card('Active chapters', alumni_stats.chapters, 'Across global regions', 'globe', 'indigo') }}
+          {{ stat_card('Delivery alerts', 1, 'Requires attention', 'circle-alert', 'red', status='Unresolved', status_tone='red') }}
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-2">
+          {% set act_ver %}<a href="/?tab=alumni&verification=Pending&chapter={{ active_chapter }}" class="text-xs font-bold underline hover:no-underline">Review pending alumni &rarr;</a>{% endset %}
+          {% set act_cal %}<a href="/?tab=calendar&chapter={{ active_chapter }}" class="text-xs font-bold underline hover:no-underline">Open calendar &rarr;</a>{% endset %}
+          {% set act_retry %}<button type="button" class="text-xs font-bold underline hover:no-underline" x-data @click="necToast('info', 'Retry queued', 'Retrying delivery to 1 bounced recipient.')">Retry delivery</button>{% endset %}
+          {% set act_imp %}<button type="button" class="text-xs font-bold underline hover:no-underline" x-data @click="necToast('warning', 'Import report', '3 rows skipped due to invalid email format.', { timeout: 0, actionLabel: 'Open Alumni', actionHref: '/?tab=alumni' })">View skipped rows</button>{% endset %}
+
+          {{ alert('success', 'Registration confirmed', 'Priya Raman is confirmed for Walk & Talk 2026.', true, act_cal) }}
+          {{ alert('warning', 'Verification pending', alumni_stats.pending ~ ' alumni profiles are awaiting chapter verification.', true, act_ver) }}
+          {{ alert('warning', 'Import completed with errors', '35 alumni imported; 3 rows had missing email addresses.', true, act_imp) }}
+          {{ alert('error', 'Communication failed', 'One invitation email bounced and remains unresolved until updated.', false, act_retry) }}
+        </div>
+
+        <section class="{{ UI.panel }} divide-y divide-edge" aria-label="Recent activity">
+          <div class="px-4 py-3"><h2 class="font-bold">Recent updates</h2></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div><p class="font-semibold">Walk &amp; Talk 2026 check-in desk is live</p><p class="text-sm text-muted">{{ dash.turnout_checked }} guests checked in so far today.</p></div>
+            <a href="/?tab=checkins&chapter={{ active_chapter }}" class="{{ UI.ghost }} min-h-9 text-sm">Open check-in</a>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div><p class="font-semibold">Singapore Annual Gala Dinner approaching</p><p class="text-sm text-muted">102 of 130 seats filled at Marina Bay Sands.</p></div>
+            <a href="/?tab=calendar&chapter=Singapore" class="{{ UI.ghost }} min-h-9 text-sm">View event</a>
+          </div>
+        </section>
+      </div>
+
+      {# ===================== TAB 6: SETTINGS & ROLES ===================== #}
+      {% elif active_tab == 'settings' %}
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">Settings &amp; Team Roles</h1>
+            <p class="text-muted">Manage organizers, chapter admins, volunteers and granular permissions.</p>
+          </div>
+          {{ modal_button('invite-user', 'Invite user', 'primary', 'user-plus') }}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Role and status legend">
+          <div class="flex flex-wrap items-center gap-1.5">{% for k, r in roles.items() %}{{ role_badge(k, r.label) }}{% endfor %}</div>
+          <div class="flex flex-wrap items-center gap-3">{% for s in ['active', 'pending', 'suspended', 'inactive'] %}{{ status_indicator(s) }}{% endfor %}</div>
+        </div>
+
+        {% include 'partials/users_region.html' %}
+      </div>
+      {% endif %}
+    </main>
+  </div>
+</div>
+
+{% set event_detail_body %}
+<div id="event-detail-modal-content">
+  <div role="status" aria-busy="true" class="animate-pulse space-y-3"><span class="sr-only">Loading event details</span><div class="h-6 w-48 rounded bg-base"></div><div class="h-24 rounded bg-base"></div></div>
+</div>
+{% endset %}
+{% set edit_event_body %}
+<div id="edit-event-modal-content">
+  <div role="status" aria-busy="true" class="animate-pulse space-y-3"><span class="sr-only">Loading event editor</span><div class="h-11 rounded bg-base"></div><div class="h-11 rounded bg-base"></div></div>
+</div>
+{% endset %}
+{% set announcement_body %}
+<div class="space-y-3 text-sm">
+  <p>The <b>NEC Alumni Association 2026 Global Chapter Summit</b> schedule is now live across Chennai, Singapore, Bangalore, and Dubai.</p>
+  <p class="text-muted">Chapter coordinators should finalize venue check-in lists at least 24 hours before each event starts.</p>
+</div>
+{% endset %}
+{% set announcement_footer %}<button type="button" class="{{ UI.main_button }}" data-modal-close>Got it</button>{% endset %}
+{{ modal('event-detail-modal', 'Event details', event_detail_body, '', 'md') }}
+{{ modal('edit-event-modal', 'Edit event', edit_event_body, '', 'md', 'Update event title, venue, capacity or deadline.') }}
+{{ modal('announcement-modal', 'Platform announcement', announcement_body, announcement_footer, 'md', 'From NEC AA Administration') }}
+<div x-data="{ cancelId: '', cancelTitle: '' }"
+     @nec-cancel-event.window="cancelId = $event.detail.id; cancelTitle = $event.detail.title; $dispatch('nec-modal-open', 'confirm-cancel-event')">
+  <dialog id="confirm-cancel-event" x-data="necDialog('confirm-cancel-event')" @close="closed()" @click="backdrop($event)" aria-labelledby="confirm-cancel-event-title"
+          class="{{ UI.panel }} fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-auto p-5 text-ink shadow-xl backdrop:bg-slate-900/35">
+    <div class="mb-3 flex items-start justify-between gap-2">
+      <h2 id="confirm-cancel-event-title" class="text-xl font-bold">Cancel event?</h2>
+      <button type="button" class="{{ UI.quiet }} -mt-1 -mr-2 w-11 shrink-0 px-0" aria-label="Close" data-modal-close>{{ icon('x', 20) }}</button>
+    </div>
+    <div class="flex gap-3">
+      <span class="grid size-10 shrink-0 place-items-center rounded-full {{ TONES.red.soft }}">{{ icon('triangle-alert', 20) }}</span>
+      <p class="pt-1 text-muted">Cancel <b class="text-ink" x-text="cancelTitle"></b>? Registered attendees will see the event marked cancelled.</p>
+    </div>
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button type="button" class="{{ UI.ghost }}" data-modal-close>Keep event</button>
+      <button type="button" class="{{ UI.danger }}" data-modal-close
+              @click="htmx.ajax('POST', '/demo/events/' + cancelId + '/cancel', { swap: 'none' })">Confirm cancellation</button>
+    </div>
+  </dialog>
+</div>
+{{ form_modal('new-event-modal', 'Create new event', '/demo/events/new', 'Publish a new alumni chapter event.') }}
+{{ form_modal('quick-checkin-modal', 'Quick check-in', '/demo/checkin/quick', 'Check in an attendee or open full registration.') }}
+{{ form_modal('invite-user', 'Invite a user', '/demo/modal/invite', 'They receive an email with a link to join the NEC AA workspace.') }}
+{% endblock %}

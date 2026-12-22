@@ -1,0 +1,125 @@
+{#- ============================================================
+   5. REGISTRATION FORMS
+   {% from "necaa/forms.html" import form_shell, field, select_field, textarea_field, checkbox_field, submit_button, error_summary, form_success %}
+
+   Every field takes `error` (server message), `required` (adds * and aria-required) and `help`.
+   Without `required` the label shows "(optional)". Validation runs in the browser on blur/submit (Alpine `necForm`,
+   built on the Constraint Validation API) and again on the server; both write into the same <p data-nec-error>.
+   ============================================================ -#}
+
+{% macro _label(name, label, required) -%}
+<label for="{{ name }}" class="mb-1 block text-sm font-semibold">{{ label }}{% if required %}<span class="text-red-700" aria-hidden="true"> *</span>{% else %}<span class="font-normal text-muted"> (optional)</span>{% endif %}</label>
+{%- endmacro %}
+
+{% macro _msgs(name, error, help) -%}
+{% if help %}<p id="{{ name }}-help" class="mt-1 text-sm text-muted">{{ help }}</p>{% endif %}
+<p id="{{ name }}-error" data-nec-error aria-live="polite" class="mt-1 flex items-start gap-1 text-sm font-medium text-red-700" {% if not error %}hidden{% endif %}>{{ icon('circle-alert', 14, 'mt-0.5') }}<span data-nec-error-text>{{ error }}</span></p>
+{%- endmacro %}
+
+{% macro _described(name, error, help) %}{% if help %}{{ name }}-help {% endif %}{{ name }}-error{% endmacro %}
+
+{#- Wrap a whole form. `hx` = raw htmx attributes, e.g. 'hx-post="/register" hx-target="this" hx-swap="outerHTML"'.
+    Adds: novalidate, client validation (necForm), disabled submit + spinner while the request runs. -#}
+{% macro form_shell(id, hx='', label='Form') -%}
+<form id="{{ id }}" x-data="necForm" @focusout="check($event)" @input="if ($event.target.getAttribute('aria-invalid')) check($event)" @htmx:before-request="if (!validateAll()) $event.preventDefault()" novalidate aria-label="{{ label }}"
+      hx-disabled-elt="find button[type=submit]" {{ hx|safe }} class="space-y-4">
+  {{ caller() }}
+</form>
+{%- endmacro %}
+
+{% macro field(name, label, type='text', value='', error=None, required=False, help=None, placeholder='', autocomplete=None, inputmode=None, pattern=None, pattern_msg=None, min=None, max=None, maxlength=None, id=None) -%}
+{% set fid = id or name %}<div data-nec-field>
+  {{ _label(fid, label, required) }}
+  <input id="{{ fid }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}" placeholder="{{ placeholder }}" class="{{ UI.field }}"
+         {% if required %}required aria-required="true"{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ _described(fid, error, help)|trim }}"
+         {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %} {% if inputmode %}inputmode="{{ inputmode }}"{% endif %}
+         {% if pattern %}pattern="{{ pattern }}" data-pattern-msg="{{ pattern_msg or 'Check the format and try again.' }}"{% endif %}
+         {% if min is not none %}min="{{ min }}"{% endif %} {% if max is not none %}max="{{ max }}"{% endif %} {% if maxlength %}maxlength="{{ maxlength }}"{% endif %} data-label="{{ label }}" />
+  {{ _msgs(fid, error, help) }}
+</div>
+{%- endmacro %}
+
+{#- options: list of strings or [value, label] pairs. -#}
+{% macro select_field(name, label, options, value='', error=None, required=False, help=None, placeholder='Select\u2026', id=None) -%}
+{% set fid = id or name %}<div data-nec-field>
+  {{ _label(fid, label, required) }}
+  <select id="{{ fid }}" name="{{ name }}" class="{{ UI.field }}" {% if required %}required aria-required="true"{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ _described(fid, error, help)|trim }}" data-label="{{ label }}">
+    <option value="" {{ 'selected' if not value }}>{{ placeholder }}</option>
+    {% for o in options %}{% set v = o[0] if o is not string else o %}{% set l = o[1] if o is not string else o %}<option value="{{ v }}" {{ 'selected' if value|string == v|string }}>{{ l }}</option>{% endfor %}
+  </select>
+  {{ _msgs(fid, error, help) }}
+</div>
+{%- endmacro %}
+
+{% macro textarea_field(name, label, value='', error=None, required=False, help=None, placeholder='', rows=3, maxlength=None, id=None) -%}
+{% set fid = id or name %}<div data-nec-field>
+  {{ _label(fid, label, required) }}
+  <textarea id="{{ fid }}" name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" class="{{ UI.field }} py-2" {% if required %}required aria-required="true"{% endif %} {% if maxlength %}maxlength="{{ maxlength }}"{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ _described(fid, error, help)|trim }}" data-label="{{ label }}">{{ value or '' }}</textarea>
+  {{ _msgs(fid, error, help) }}
+</div>
+{%- endmacro %}
+
+{% macro checkbox_field(name, label, checked=False, error=None, required=False, help=None, id=None) -%}
+{% set fid = id or name %}<div data-nec-field>
+  <label class="flex min-h-11 items-start gap-2.5 py-1.5"><input id="{{ fid }}" type="checkbox" name="{{ name }}" value="yes" {{ 'checked' if checked }} {% if required %}required aria-required="true"{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ _described(fid, error, help)|trim }}" data-label="{{ label }}" class="mt-0.5 size-5 shrink-0 rounded border-edge accent-[var(--color-accent)] aria-invalid:outline-2 aria-invalid:outline-red-600" /><span>{{ label }}{% if required %}<span class="text-red-700" aria-hidden="true"> *</span>{% endif %}</span></label>
+  {{ _msgs(fid, error, help) }}
+</div>
+{%- endmacro %}
+
+{% macro radio_group(name, label, options, value='', error=None, required=False, help=None, id=None) -%}
+{% set fid = id or name %}<fieldset data-nec-field aria-describedby="{{ _described(fid, error, help)|trim }}">
+  <legend class="mb-1.5 block text-sm font-semibold">{{ label }}{% if required %}<span class="text-red-700" aria-hidden="true"> *</span>{% else %}<span class="font-normal text-muted"> (optional)</span>{% endif %}</legend>
+  <div class="flex flex-wrap gap-3">
+    {% for o in options %}
+    {% set v = o[0] if o is not string else o %}{% set l = o[1] if o is not string else o %}
+    <label class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-edge bg-base px-3 py-1.5 text-sm font-medium hover:bg-indigo-50">
+      <input type="radio" name="{{ name }}" value="{{ v }}" {{ 'checked' if value|string == v|string }} {% if required and loop.first %}required aria-required="true"{% endif %} data-label="{{ label }}" class="size-4 accent-[var(--color-accent)]" />
+      <span>{{ l }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {{ _msgs(fid, error, help) }}
+</fieldset>
+{%- endmacro %}
+
+{% macro date_field(name, label, value='', error=None, required=False, help=None, min=None, max=None, id=None) -%}
+{{ field(name, label, 'date', value, error, required, help, '', None, None, None, None, min, max, None, id) }}
+{%- endmacro %}
+
+{% macro file_field(name, label, accept='', error=None, required=False, help=None, id=None) -%}
+{% set fid = id or name %}<div data-nec-field x-data="{ fileName: '' }">
+  {{ _label(fid, label, required) }}
+  <label for="{{ fid }}" class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-ui)] border border-dashed border-edge bg-base px-3 py-2 text-sm hover:border-indigo-400 hover:bg-indigo-50/40">
+    <span class="flex items-center gap-2 truncate text-muted" x-text="fileName || 'Choose a file to upload…'">Choose a file to upload…</span>
+    <span class="shrink-0 rounded-md bg-panel px-2.5 py-1 text-xs font-semibold border border-edge text-ink">Browse</span>
+    <input id="{{ fid }}" name="{{ name }}" type="file" {% if accept %}accept="{{ accept }}"{% endif %} {% if required %}required aria-required="true"{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ _described(fid, error, help)|trim }}" data-label="{{ label }}" class="sr-only" @change="fileName = $event.target.files[0] ? $event.target.files[0].name : ''" />
+  </label>
+  {{ _msgs(fid, error, help) }}
+</div>
+{%- endmacro %}
+
+{#- Submit button with a built-in loading state (shown while the surrounding form's HTMX request is in flight). -#}
+{% macro submit_button(label='Submit', loading_label='Submitting\u2026', icon_name='check', full=False) -%}
+<button type="submit" class="{{ UI.main_button }} {{ 'w-full' if full else '' }}">
+  <span class="nec-ind-hide inline-flex items-center gap-2">{{ icon(icon_name, 17) }}{{ label }}</span>
+  <span class="nec-ind items-center gap-2" role="status">{{ icon('loader-circle', 17, 'nec-spin') }}{{ loading_label }}</span>
+</button>
+{%- endmacro %}
+
+{#- Error summary shown after a failed server validation. errors = {field: message}. `labels` = {field: label}. -#}
+{% macro error_summary(errors, labels={}, id_prefix='') -%}
+{% if errors %}
+<div role="alert" tabindex="-1" data-nec-summary class="rounded-lg border border-red-200 bg-red-50 p-3 text-red-950">
+  <p class="flex items-center gap-2 font-bold">{{ icon('circle-alert', 17, 'text-red-700') }}Please fix {{ errors|length }} {{ 'field' if errors|length == 1 else 'fields' }} before submitting</p>
+  <ul class="mt-1.5 list-disc space-y-0.5 pl-9 text-sm">{% for k, m in errors.items() %}<li><a href="#{{ id_prefix }}{{ k }}" class="underline hover:no-underline">{{ labels.get(k, k) }}</a>: {{ m }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro form_success(title, message, action_label=None, action_attrs='') -%}
+<div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950" role="status">
+  <p class="flex items-center gap-2 text-base font-bold">{{ icon('circle-check', 20, 'text-emerald-700') }}{{ title }}</p>
+  <p class="mt-1 text-sm">{{ message }}</p>
+  {% if action_label %}<button type="button" class="{{ UI.ghost }} mt-3" {{ action_attrs|safe }}>{{ action_label }}</button>{% endif %}
+</div>
+{%- endmacro %}

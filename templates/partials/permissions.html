@@ -1,0 +1,2 @@
+{% from "necaa/users.html" import permission_list %}
+{{ permission_list(user, permissions, '/demo/users/' ~ user.id ~ '/permissions/', can(viewer, 'users.manage')) }}

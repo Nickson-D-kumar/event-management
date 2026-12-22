@@ -1,0 +1,5 @@
+layout-dashboard calendar-days clipboard-check settings globe check calendar-range menu x search plus users qr-code ticket arrow-right map-pin
+chevron-left chevron-right chevron-up chevron-down chevrons-up-down arrow-up arrow-down download filter sliders-horizontal rotate-ccw loader-circle
+circle-alert triangle-alert circle-check info bell trash-2 pencil mail phone shield-check shield lock user user-plus heart clock inbox refresh-cw
+key-round eye ellipsis circle-x calendar-check sparkles graduation-cap building-2 share-2 file-text arrow-up-right
+chart-line

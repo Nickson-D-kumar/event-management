@@ -1,0 +1,20 @@
+{#- Application shell base template. -#}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}NEC AA Events · Alumni Association{% endblock %}</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <link rel="stylesheet" href="{{ static_url('css/necaa-components.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
+  {#- necaa.js must come BEFORE alpine so its stores/components register on `alpine:init`. All files are local. -#}
+  <script src="{{ static_url('js/necaa.js') }}" defer></script>
+  <script src="{{ static_url('js/vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('js/vendor/alpine.min.js') }}" defer></script>
+</head>
+<body class="nec-ui min-h-screen bg-base text-sm text-ink">
+  {% block body %}{% endblock %}
+  {% from "necaa/notifications.html" import toast_region %}{{ toast_region() }}
+</body>
+</html>
