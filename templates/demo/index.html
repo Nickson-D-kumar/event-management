@@ -12,12 +12,19 @@
 
 {% block body %}
 {% set mobile_right %}
-<div class="flex items-center gap-1">
-  <a href="/?tab=notifications&chapter={{ active_chapter }}" class="{{ UI.quiet }} relative w-11 px-0" aria-label="Notifications">
+<div class="flex shrink-0 items-center gap-1.5">
+  <form action="/" method="get" role="search" class="relative">
+    <input type="hidden" name="tab" value="calendar" />
+    <input type="hidden" name="chapter" value="{{ active_chapter }}" />
+    <label for="mobile-search" class="sr-only">Search events or chapters</label>
+    <span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted">{{ icon('search', 14) }}</span>
+    <input id="mobile-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search" class="nec-mobile-search" />
+  </form>
+  <a href="/?tab=notifications&chapter={{ active_chapter }}" class="{{ UI.quiet }} relative size-9 min-h-9 px-0" aria-label="Notifications">
     {{ icon('bell', 18) }}
-    <span class="absolute top-2.5 right-2.5 size-2 rounded-full bg-indigo-600" aria-hidden="true"></span>
+    <span class="absolute top-2 right-2 size-2 rounded-full bg-indigo-600" aria-hidden="true"></span>
   </a>
-  <a href="/?tab=settings&chapter={{ active_chapter }}" class="inline-flex min-h-11 items-center px-1" aria-label="Account settings">
+  <a href="/?tab=settings&chapter={{ active_chapter }}" class="inline-flex items-center" aria-label="Account settings">
     {{ avatar(viewer.name, 'size-8', 'indigo') }}
   </a>
 </div>
@@ -94,15 +101,6 @@
     </header>
 
     <main class="mx-auto w-full min-w-0 max-w-[1260px] flex-1 p-3 sm:p-5 xl:p-6">
-      {# Mobile search bar #}
-      <form action="/" method="get" role="search" class="relative mb-4 lg:hidden">
-        <input type="hidden" name="tab" value="calendar" />
-        <input type="hidden" name="chapter" value="{{ active_chapter }}" />
-        <label for="mobile-search" class="sr-only">Search events or chapters</label>
-        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 16) }}</span>
-        <input id="mobile-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search events or chapters..." class="{{ UI.field }} pl-9" />
-      </form>
-
       {# ===================== TAB 1: DASHBOARD ===================== #}
       {% if active_tab == 'dashboard' %}
       <div class="nec-dash-grid">

@@ -44,8 +44,8 @@
     Alpine.data('necSidebar', function () {
       return {
         open: false, opener: null,
-        show: function () { this.opener = document.activeElement; this.open = true; document.body.classList.add('overflow-hidden'); var self = this; this.$nextTick(function () { if (self.$refs.close) self.$refs.close.focus() }) },
-        hide: function () { if (!this.open) return; this.open = false; document.body.classList.remove('overflow-hidden'); if (this.opener && this.opener.focus) this.opener.focus() },
+        show: function () { this.opener = document.activeElement; this.open = true; var self = this; this.$nextTick(function () { if (self.$refs.close) self.$refs.close.focus() }) },
+        hide: function () { if (!this.open) return; this.open = false; if (this.opener && this.opener.focus) this.opener.focus() },
       }
     })
 
