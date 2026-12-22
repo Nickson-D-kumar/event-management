@@ -72,10 +72,11 @@
 <section id="{{ id }}" class="nec-cal {{ UI.panel }} overflow-hidden" aria-label="{{ cal.title }} {{ cal.year }} calendar">
   <div class="flex flex-wrap items-center justify-between gap-3 bg-linear-to-r from-[#1b1c4d] via-[#4b2fa8] to-[#00a3a3] px-4 py-3 text-white">
     <h3 class="text-2xl font-extrabold tracking-tight">{{ cal.title }} <span class="text-white/70">{{ cal.year }}</span></h3>
+    {% set sep = '&' if '?' in hx.month else '?' %}
     <div class="flex items-center gap-1">
-      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Previous month" hx-get="{{ hx.month }}?month={{ cal.prev }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-left', 18) }}</button>
+      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Previous month" hx-get="{{ hx.month }}{{ sep }}month={{ cal.prev }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-left', 18) }}</button>
       <button type="button" class="min-h-11 rounded-lg border border-white/30 bg-white/10 px-3 font-semibold hover:bg-white/20" hx-get="{{ hx.month }}" hx-target="#{{ id }}" hx-swap="outerHTML">Today</button>
-      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Next month" hx-get="{{ hx.month }}?month={{ cal.next }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-right', 18) }}</button>
+      <button type="button" class="grid size-11 place-items-center rounded-lg border border-white/30 bg-white/10 hover:bg-white/20" aria-label="Next month" hx-get="{{ hx.month }}{{ sep }}month={{ cal.next }}" hx-target="#{{ id }}" hx-swap="outerHTML" hx-disabled-elt="this">{{ icon('chevron-right', 18) }}</button>
     </div>
   </div>
   <div class="grid grid-cols-7 gap-1 px-2 pt-2 sm:gap-2 sm:px-3" aria-hidden="true">{% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<span class="py-1 text-center text-[11px] font-extrabold tracking-wider uppercase {{ 'text-red-700' if loop.index > 5 else 'text-muted' }}">{{ d }}</span>{% endfor %}</div>
@@ -84,7 +85,7 @@
     {% set ev = d.events[0] if d.events else None %}
     <button type="button" class="day {{ 'is-out' if not d.in_month }} {{ 'is-past' if d.is_past }} {{ 'is-today' if d.is_today }} {{ 'is-selected' if d.is_selected }} {{ 'is-weekend' if d.is_weekend }} {{ 'has-event' if ev }}"
             {% if ev %}style="--c: {{ TONE_HEX[ev.tone] }}; --img: {{ ("url('" ~ static_url('images/' ~ ev.image ~ '.webp') ~ "')") if ev.image else 'none' }}"{% endif %} data-n="{{ d.num }}"
-            hx-get="{{ hx.day }}{{ d.iso }}" hx-target="{{ hx.target }}" hx-swap="innerHTML" aria-pressed="{{ 'true' if d.is_selected else 'false' }}"
+            hx-get="{{ hx.day }}{{ d.iso }}{{ hx.day_qs or '' }}" hx-target="{{ hx.target }}" hx-swap="innerHTML" aria-pressed="{{ 'true' if d.is_selected else 'false' }}"
             aria-label="{{ d.date.strftime('%A') }} {{ d.date.day }} {{ d.date.strftime('%B') }}{{ ', today' if d.is_today }}{{ ', ' ~ d.events|length ~ (' event' if d.events|length == 1 else ' events') if d.events }}">
       <span class="num">{{ d.num }}</span>
       {% if ev %}<span class="ring" style="--p: {{ (ev.reg / ev.cap * 100)|round|int }}" aria-hidden="true"><i>{{ (ev.reg / ev.cap * 100)|round|int }}%</i></span>
@@ -122,7 +123,7 @@
 {%- endmacro %}
 
 {#- 7-day week schedule view. -#}
-{% macro calendar_week(week_days, hx_day_url, target) -%}
+{% macro calendar_week(week_days, hx_day_url, target, day_qs='') -%}
 <section class="{{ UI.panel }} overflow-hidden" aria-label="Weekly schedule">
   <div class="divide-y divide-edge">
     {% for d in week_days %}
@@ -147,7 +148,7 @@
           {% endif %}
         </div>
       </div>
-      <button type="button" class="{{ UI.ghost }} min-h-9 shrink-0 px-3 text-xs" hx-get="{{ hx_day_url }}{{ d.iso }}" hx-target="{{ target }}" hx-swap="innerHTML">Inspect day</button>
+      <button type="button" class="{{ UI.ghost }} min-h-9 shrink-0 px-3 text-xs" hx-get="{{ hx_day_url }}{{ d.iso }}{{ day_qs }}" hx-target="{{ target }}" hx-swap="innerHTML">Inspect day</button>
     </div>
     {% endfor %}
   </div>

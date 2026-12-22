@@ -1,2 +1,3 @@
 {% from "necaa/events.html" import calendar_month %}
-{{ calendar_month(cal, {"month": "/demo/calendar", "day": "/demo/calendar/day/", "target": "#day-events"}) }}
+{% set ch = active_chapter|default('Global') %}
+{{ calendar_month(cal, {"month": "/demo/calendar?chapter=" ~ ch, "day": "/demo/calendar/day/", "day_qs": "?chapter=" ~ ch, "target": "#day-events"}) }}

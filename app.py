@@ -120,7 +120,7 @@ def index():
     chapter = request.args.get("chapter", "Global")
     if chapter not in {c["name"] for c in data.CHAPTERS}:
         chapter = "Global"
-    cal = _calendar(request.args.get("month"))
+    cal = _calendar(request.args.get("month"), chapter=chapter)
     users_ctx = _users_ctx()
     filter_args = request.args.to_dict()
     if chapter != "Global" and "chapter" not in filter_args:
@@ -142,7 +142,7 @@ def index():
         event_filters=EVENT_FILTERS,
         events_ctx=_events_ctx(filter_args),
         cal=cal,
-        day_events=_day_events(today.isoformat()),
+        day_events=_day_events(today.isoformat(), chapter=chapter),
         form=_form_ctx({}, {}),
         all_events=events_with_status(),
         departments=data.DEPARTMENTS,
@@ -312,49 +312,58 @@ def demo_register():
 
 
 # ---------------- 6. calendar + event cards ----------------
-def _calendar(month: str | None, selected: str = ""):
+def _chapter_events(chapter: str = "Global") -> list[dict]:
+    if not chapter or chapter == "Global":
+        return data.EVENTS
+    return [e for e in data.EVENTS if e["chapter"] == chapter]
+
+
+def _calendar(month: str | None, selected: str = "", chapter: str = "Global"):
     try:
         y, m = (int(x) for x in (month or "").split("-"))
         date(y, m, 1)
     except ValueError:
         y, m = date.today().year, date.today().month
-    return data_cal(y, m, selected)
+    return data_cal(y, m, selected, chapter)
 
 
-def data_cal(y, m, selected=""):
+def data_cal(y, m, selected="", chapter="Global"):
     from necaa_ui import calendar_days
-    return calendar_days(y, m, data.EVENTS, selected)
+    return calendar_days(y, m, _chapter_events(chapter), selected)
 
 
-def _day_events(iso: str):
+def _day_events(iso: str, chapter: str = "Global"):
     try:
         d = date.fromisoformat(iso)
     except ValueError:
         d = date.today()
-    return {"date": d, "items": [(e, data.event_status(e)) for e in data.EVENTS if e["date"].date() == d]}
+    return {"date": d, "items": [(e, data.event_status(e)) for e in _chapter_events(chapter) if e["date"].date() == d]}
 
 
 @app.get("/demo/calendar/mini")
 def demo_mini_calendar():
     chapter = request.args.get("chapter", "Global")
-    return render_template("partials/mini_calendar.html", cal=_calendar(request.args.get("month")), active_chapter=chapter)
+    return render_template("partials/mini_calendar.html", cal=_calendar(request.args.get("month"), chapter=chapter), active_chapter=chapter)
 
 
 @app.get("/demo/calendar/week")
 def demo_calendar_week():
+    chapter = request.args.get("chapter", "Global")
+    scoped = _chapter_events(chapter)
     today = date.today()
     monday = today - timedelta(days=today.weekday())
     week_days = []
     for i in range(7):
         d = monday + timedelta(days=i)
-        evs = [e for e in data.EVENTS if e["date"].date() == d]
+        evs = [e for e in scoped if e["date"].date() == d]
         week_days.append({"date": d, "iso": d.isoformat(), "num": d.day, "is_today": d == today, "events": evs})
-    return render_template("partials/calendar_week.html", week_days=week_days)
+    return render_template("partials/calendar_week.html", week_days=week_days, active_chapter=chapter)
 
 
 @app.get("/demo/calendar")
 def demo_calendar():
-    return render_template("partials/calendar.html", cal=_calendar(request.args.get("month")))
+    chapter = request.args.get("chapter", "Global")
+    return render_template("partials/calendar.html", cal=_calendar(request.args.get("month"), chapter=chapter), active_chapter=chapter)
 
 
 @app.get("/demo/events/<int:event_id>/detail")
@@ -428,7 +437,8 @@ def demo_event_edit(event_id):
 
 @app.get("/demo/calendar/day/<iso>")
 def demo_calendar_day(iso):
-    return render_template("partials/day_events.html", day_events=_day_events(iso))
+    chapter = request.args.get("chapter", "Global")
+    return render_template("partials/day_events.html", day_events=_day_events(iso, chapter=chapter))
 
 
 @app.post("/demo/events/<int:event_id>/register")
