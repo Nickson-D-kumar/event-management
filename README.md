@@ -25,7 +25,7 @@ Requirements: Python 3.10+, Node 20+ (Node is only needed to rebuild CSS / refre
 
 ```bash
 pip install -r requirements.txt
-python app.py                 # http://127.0.0.1:5000  (all 9 groups on one page)
+uvicorn app:app --reload      # http://127.0.0.1:8000  (or: python app.py -> http://127.0.0.1:5000)
 ```
 
 The built CSS and vendored JS/icons/fonts are already committed under `static/`, so the demo runs without Node.

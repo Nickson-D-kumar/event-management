@@ -18,7 +18,7 @@
     <input type="hidden" name="chapter" value="{{ active_chapter }}" />
     <label for="mobile-search" class="sr-only">Search events or chapters</label>
     <span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted">{{ icon('search', 14) }}</span>
-    <input id="mobile-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search" class="nec-mobile-search" />
+    <input id="mobile-search" type="search" name="q" value="{{ request.query_params.get('q', '') }}" placeholder="Search" class="nec-mobile-search" />
   </form>
   <a href="/?tab=notifications&chapter={{ active_chapter }}" class="{{ UI.quiet }} relative size-9 min-h-9 px-0" aria-label="Notifications">
     {{ icon('bell', 18) }}
@@ -44,7 +44,7 @@
         <input type="hidden" name="chapter" value="{{ active_chapter }}" />
         <label for="topbar-search" class="sr-only">Search events or chapters</label>
         <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">{{ icon('search', 16) }}</span>
-        <input id="topbar-search" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search events or chapters..." class="{{ UI.field }} min-h-10 pl-9 text-sm" />
+        <input id="topbar-search" type="search" name="q" value="{{ request.query_params.get('q', '') }}" placeholder="Search events or chapters..." class="{{ UI.field }} min-h-10 pl-9 text-sm" />
       </form>
 
       <div class="flex items-center gap-3">

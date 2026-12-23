@@ -1,26 +1,42 @@
-"""NEC AA Events — Alumni Association web application."""
+"""NEC AA Events — Alumni Association web application (FastAPI + Jinja2)."""
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
 import re
-import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from flask import Flask, make_response, redirect, render_template, request, url_for
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 
 import demo_data as data
 from necaa_ui import init_jinja, toast_trigger
 
-app = Flask(__name__)
-init_jinja(app.jinja_env, static_prefix="/static")
+BASE_DIR = Path(__file__).resolve().parent
+app = FastAPI(title="NEC AA Events")
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+init_jinja(templates.env, static_prefix="/static")
 
 PER_PAGE = 8
 VIEWER = {"id": data.CURRENT_USER_ID}
 ROLE_OPTIONS = [[k, r["label"]] for k, r in data.ROLES.items()]
 EVENT_TYPES = ["Community", "Social", "Technology", "Career"]
-STATUS_LABELS = {"open": "Registration open", "filling": "Filling fast", "registered": "Registered", "sold_out": "Sold out", "closed": "Registration closed", "cancelled": "Cancelled", "completed": "Completed", "live": "Live now"}
+STATUS_LABELS = {
+    "open": "Registration open",
+    "filling": "Filling fast",
+    "registered": "Registered",
+    "sold_out": "Sold out",
+    "closed": "Registration closed",
+    "cancelled": "Cancelled",
+    "completed": "Completed",
+    "live": "Live now",
+}
 VALID_TABS = {"dashboard", "calendar", "checkins", "alumni", "notifications", "settings"}
 CHAPTER_TONES = {"Chennai": "cyan", "Singapore": "violet", "Bangalore": "green", "Dubai": "amber"}
 
@@ -47,6 +63,17 @@ EVENT_FILTERS = [
     {"name": "type", "label": "Type", "options": EVENT_TYPES, "all": "All types"},
     {"name": "status", "label": "Registration", "options": [[k, v] for k, v in STATUS_LABELS.items()], "all": "Any registration status"},
 ]
+
+
+def render(request: Request, template_name: str, /, status_code: int = 200, headers: dict[str, str] | None = None, **ctx) -> HTMLResponse:
+    return templates.TemplateResponse(request=request, name=template_name, context=ctx, status_code=status_code, headers=headers)
+
+
+async def _form_dict(request: Request) -> dict[str, str]:
+    form = await request.form()
+    return {k: v for k, v in form.items() if isinstance(v, str)}
+
+
 def _nav_groups(chapter: str, viewer: dict | None = None) -> list[dict]:
     perms = viewer.get("permissions", set()) if viewer else set()
     items = [
@@ -84,7 +111,7 @@ def _dashboard_ctx(chapter: str) -> dict:
     }
 
 
-def hx_trigger(*events: tuple[str, object]) -> dict:
+def hx_trigger(*events: tuple[str, object]) -> dict[str, str]:
     return {"HX-Trigger": json.dumps({k: v for k, v in events})}
 
 
@@ -112,22 +139,24 @@ def _alumni_stats(chapter: str) -> dict:
 
 
 # ---------------- page ----------------
-@app.get("/")
-def index():
-    tab = request.args.get("tab", "dashboard")
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    args = request.query_params
+    tab = args.get("tab", "dashboard")
     if tab not in VALID_TABS:
         tab = "dashboard"
-    chapter = request.args.get("chapter", "Global")
+    chapter = args.get("chapter", "Global")
     if chapter not in {c["name"] for c in data.CHAPTERS}:
         chapter = "Global"
-    cal = _calendar(request.args.get("month"), chapter=chapter)
+    cal = _calendar(args.get("month"), chapter=chapter)
     users_ctx = _users_ctx()
-    filter_args = request.args.to_dict()
+    filter_args = dict(args)
     if chapter != "Global" and "chapter" not in filter_args:
         filter_args["chapter"] = chapter
     today = date.today()
     today_label = f"{today.strftime('%A')}, {today.day} {today.strftime('%B')} {today.year}"
-    return render_template(
+    return render(
+        request,
         "demo/index.html",
         active_tab=tab,
         nav_groups=_nav_groups(chapter, current_user()),
@@ -150,15 +179,15 @@ def index():
     )
 
 
-@app.get("/demo/nav")
-def demo_nav():
-    key = request.args.get("active", "dashboard")
+@app.get("/demo/nav", response_class=HTMLResponse)
+def demo_nav(request: Request):
+    key = request.query_params.get("active", "dashboard")
     groups = [{"title": "Workspace", "items": [
         {"label": "Dashboard", "href": "/demo/nav?active=dashboard", "icon": "layout-dashboard", "key": "dashboard"},
         {"label": "Calendar", "href": "/demo/nav?active=calendar", "icon": "calendar-days", "key": "calendar", "badge": 4},
         {"label": "My Check-ins", "href": "/demo/nav?active=checkins", "icon": "clipboard-check", "key": "checkins"},
         {"label": "Settings", "href": "/demo/nav?active=settings", "icon": "settings", "key": "settings"}]}]
-    return render_template("partials/nav_preview.html", groups=groups, active=key, chapters=data.CHAPTERS, active_chapter=request.args.get("chapter", "Chennai"))
+    return render(request, "partials/nav_preview.html", groups=groups, active=key, chapters=data.CHAPTERS, active_chapter=request.query_params.get("chapter", "Chennai"))
 
 
 # ---------------- 1. stat cards ----------------
@@ -174,19 +203,22 @@ def _stat(key):
     }[key]
 
 
-@app.get("/demo/stats/<key>")
-def demo_stat(key):
+@app.get("/demo/stats/{key}", response_class=HTMLResponse)
+async def demo_stat(request: Request, key: str):
     if key not in {"events", "registrations", "checkins", "slots"}:
-        return ("", 404)
-    state = request.args.get("state", "ok")
-    if request.args.get("delay"):
-        time.sleep(min(float(request.args["delay"]), 3))
-    return render_template("partials/stat.html", key=key, state=state, stat=_stat(key), refresh=30 if key == "checkins" else 0)
+        return Response(status_code=404)
+    state = request.query_params.get("state", "ok")
+    delay = request.query_params.get("delay")
+    if delay:
+        await asyncio.sleep(min(float(delay), 3))
+    return render(request, "partials/stat.html", key=key, state=state, stat=_stat(key), refresh=30 if key == "checkins" else 0)
 
 
-@app.get("/demo/stats/<key>/reload")
-def demo_stat_reload(key):  # returns the skeleton slot, which immediately fetches the real card (shows the loading state)
-    return render_template("partials/stat.html", key=key, state="loading", stat=_stat(key), refresh=0)
+@app.get("/demo/stats/{key}/reload", response_class=HTMLResponse)
+def demo_stat_reload(request: Request, key: str):
+    if key not in {"events", "registrations", "checkins", "slots"}:
+        return Response(status_code=404)
+    return render(request, "partials/stat.html", key=key, state="loading", stat=_stat(key), refresh=0)
 
 
 # ---------------- 3/4. alumni table + filters ----------------
@@ -205,15 +237,22 @@ def _alumni_ctx(args):
     return {"rows": rows[(page - 1) * PER_PAGE: page * PER_PAGE], "total": total, "page": page, "pages": pages, "sort": sort, "dir": direction, "values": values}
 
 
-@app.get("/demo/alumni")
-def demo_alumni():
-    state = request.args.get("state", "ok")
+@app.get("/demo/alumni", response_class=HTMLResponse)
+async def demo_alumni(request: Request):
+    state = request.query_params.get("state", "ok")
     if state == "slow":
-        time.sleep(1.2)
-    ctx = _alumni_ctx(request.args)
-    html = render_template("partials/alumni_region.html", state=state, columns=ALUMNI_COLUMNS, filters=ALUMNI_FILTERS, per_page=PER_PAGE, **ctx)
-    resp = make_response(html, 503 if state == "error" else 200)
-    return resp
+        await asyncio.sleep(1.2)
+    ctx = _alumni_ctx(request.query_params)
+    return render(
+        request,
+        "partials/alumni_region.html",
+        status_code=503 if state == "error" else 200,
+        state=state,
+        columns=ALUMNI_COLUMNS,
+        filters=ALUMNI_FILTERS,
+        per_page=PER_PAGE,
+        **ctx,
+    )
 
 
 # ---------------- 4. event search ----------------
@@ -233,37 +272,45 @@ def _events_ctx(args):
     return {"items": items, "values": {k: v for k, v in args.items() if k in {"q", "chapter", "type", "status"} and v}}
 
 
-@app.post("/demo/alumni/bulk")
-def demo_alumni_bulk():
-    action = request.args.get("action") or request.form.get("action")
-    ids_raw = request.form.get("ids") or request.args.get("ids") or ""
+@app.post("/demo/alumni/bulk", response_class=HTMLResponse)
+async def demo_alumni_bulk(request: Request):
+    form = await _form_dict(request)
+    action = request.query_params.get("action") or form.get("action")
+    ids_raw = form.get("ids") or request.query_params.get("ids") or ""
     ids = {int(x) for x in ids_raw.split(",") if x.strip().isdigit()}
     if not ids:
-        return ("", 400)
+        return Response(status_code=400)
     if action == "verify":
         if "registrations.view" not in current_user()["permissions"]:
-            return ("", 403)
+            return Response(status_code=403)
         for a in data.ALUMNI:
             if a["id"] in ids:
                 a["verification"] = "Verified"
         msg = f"Marked {len(ids)} alumni as Verified."
     elif action == "remove":
         if "users.manage" not in current_user()["permissions"]:
-            return ("", 403)
+            return Response(status_code=403)
         data.ALUMNI[:] = [a for a in data.ALUMNI if a["id"] not in ids]
         data.log_audit(current_user()["name"], "Bulk removal", f"{len(ids)} alumni", "Removed selected alumni records")
         msg = f"Removed {len(ids)} selected alumni."
     else:
-        return ("", 400)
-    ctx = _alumni_ctx(request.args)
-    resp = make_response(render_template("partials/alumni_region.html", state="ok", columns=ALUMNI_COLUMNS, filters=ALUMNI_FILTERS, per_page=PER_PAGE, **ctx))
-    resp.headers.update(toast_trigger("success", "Bulk action complete", msg))
-    return resp
+        return Response(status_code=400)
+    ctx = _alumni_ctx(request.query_params)
+    return render(
+        request,
+        "partials/alumni_region.html",
+        headers=toast_trigger("success", "Bulk action complete", msg),
+        state="ok",
+        columns=ALUMNI_COLUMNS,
+        filters=ALUMNI_FILTERS,
+        per_page=PER_PAGE,
+        **ctx,
+    )
 
 
-@app.get("/demo/events")
-def demo_events():
-    return render_template("partials/events_region.html", filters=EVENT_FILTERS, **_events_ctx(request.args))
+@app.get("/demo/events", response_class=HTMLResponse)
+def demo_events(request: Request):
+    return render(request, "partials/events_region.html", filters=EVENT_FILTERS, **_events_ctx(request.query_params))
 
 
 # ---------------- 5. registration form ----------------
@@ -298,17 +345,21 @@ def _validate_registration(v):
     return e
 
 
-@app.post("/demo/register")
-def demo_register():
-    values = request.form.to_dict()
-    time.sleep(0.6)  # makes the loading state visible in the demo
+@app.post("/demo/register", response_class=HTMLResponse)
+async def demo_register(request: Request):
+    values = await _form_dict(request)
+    await asyncio.sleep(0.6)
     errors = _validate_registration(values)
     if errors:
-        return render_template("partials/register_form.html", **_form_ctx(values, errors), departments=data.DEPARTMENTS), 422
+        return render(request, "partials/register_form.html", status_code=422, **_form_ctx(values, errors), departments=data.DEPARTMENTS)
     first = values["full_name"].split()[0]
-    resp = make_response(render_template("partials/register_success.html", name=values["full_name"].strip(), guests=int(values.get("guests") or 0)))
-    resp.headers.update(hx_trigger(toast("success", "Registration confirmed", f"Thanks {first}! A confirmation is on its way.")))
-    return resp
+    return render(
+        request,
+        "partials/register_success.html",
+        headers=hx_trigger(toast("success", "Registration confirmed", f"Thanks {first}! A confirmation is on its way.")),
+        name=values["full_name"].strip(),
+        guests=int(values.get("guests") or 0),
+    )
 
 
 # ---------------- 6. calendar + event cards ----------------
@@ -340,15 +391,15 @@ def _day_events(iso: str, chapter: str = "Global"):
     return {"date": d, "items": [(e, data.event_status(e)) for e in _chapter_events(chapter) if e["date"].date() == d]}
 
 
-@app.get("/demo/calendar/mini")
-def demo_mini_calendar():
-    chapter = request.args.get("chapter", "Global")
-    return render_template("partials/mini_calendar.html", cal=_calendar(request.args.get("month"), chapter=chapter), active_chapter=chapter)
+@app.get("/demo/calendar/mini", response_class=HTMLResponse)
+def demo_mini_calendar(request: Request):
+    chapter = request.query_params.get("chapter", "Global")
+    return render(request, "partials/mini_calendar.html", cal=_calendar(request.query_params.get("month"), chapter=chapter), active_chapter=chapter)
 
 
-@app.get("/demo/calendar/week")
-def demo_calendar_week():
-    chapter = request.args.get("chapter", "Global")
+@app.get("/demo/calendar/week", response_class=HTMLResponse)
+def demo_calendar_week(request: Request):
+    chapter = request.query_params.get("chapter", "Global")
     scoped = _chapter_events(chapter)
     today = date.today()
     monday = today - timedelta(days=today.weekday())
@@ -357,56 +408,54 @@ def demo_calendar_week():
         d = monday + timedelta(days=i)
         evs = [e for e in scoped if e["date"].date() == d]
         week_days.append({"date": d, "iso": d.isoformat(), "num": d.day, "is_today": d == today, "events": evs})
-    return render_template("partials/calendar_week.html", week_days=week_days, active_chapter=chapter)
+    return render(request, "partials/calendar_week.html", week_days=week_days, active_chapter=chapter)
 
 
-@app.get("/demo/calendar")
-def demo_calendar():
-    chapter = request.args.get("chapter", "Global")
-    return render_template("partials/calendar.html", cal=_calendar(request.args.get("month"), chapter=chapter), active_chapter=chapter)
+@app.get("/demo/calendar", response_class=HTMLResponse)
+def demo_calendar(request: Request):
+    chapter = request.query_params.get("chapter", "Global")
+    return render(request, "partials/calendar.html", cal=_calendar(request.query_params.get("month"), chapter=chapter), active_chapter=chapter)
 
 
-@app.get("/demo/events/<int:event_id>/detail")
-def demo_event_detail(event_id):
+@app.get("/demo/events/{event_id}/detail", response_class=HTMLResponse)
+def demo_event_detail(request: Request, event_id: int):
     e = next((x for x in data.EVENTS if x["id"] == event_id), None)
     if not e:
-        return ("", 404)
-    return render_template("partials/event_detail.html", event=e, status=data.event_status(e), viewer=current_user())
+        return Response(status_code=404)
+    return render(request, "partials/event_detail.html", event=e, status=data.event_status(e), viewer=current_user())
 
 
-@app.post("/demo/events/<int:event_id>/cancel")
-def demo_event_cancel(event_id):
+@app.post("/demo/events/{event_id}/cancel")
+def demo_event_cancel(event_id: int):
     if "events.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     e = next((x for x in data.EVENTS if x["id"] == event_id), None)
     if not e:
-        return ("", 404)
+        return Response(status_code=404)
     e["cancelled"] = True
     data.log_audit(current_user()["name"], "Event cancelled", e["title"], f"Cancelled {e['chapter']} chapter event")
-    resp = make_response("")
-    resp.headers["HX-Refresh"] = "true"
-    resp.headers.update(toast_trigger("warning", "Event cancelled", f"{e['title']} is now marked cancelled."))
-    return resp
+    headers = {"HX-Refresh": "true", **toast_trigger("warning", "Event cancelled", f"{e['title']} is now marked cancelled.")}
+    return Response(content="", status_code=200, headers=headers)
 
 
-@app.get("/demo/events/<int:event_id>/edit")
-def demo_event_edit_form(event_id):
+@app.get("/demo/events/{event_id}/edit", response_class=HTMLResponse)
+def demo_event_edit_form(request: Request, event_id: int):
     if "events.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     e = next((x for x in data.EVENTS if x["id"] == event_id), None)
     if not e:
-        return ("", 404)
-    return render_template("partials/edit_event_form.html", event=e, values={}, errors={})
+        return Response(status_code=404)
+    return render(request, "partials/edit_event_form.html", event=e, values={}, errors={})
 
 
-@app.post("/demo/events/<int:event_id>/edit")
-def demo_event_edit(event_id):
+@app.post("/demo/events/{event_id}/edit", response_class=HTMLResponse)
+async def demo_event_edit(request: Request, event_id: int):
     if "events.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     e = next((x for x in data.EVENTS if x["id"] == event_id), None)
     if not e:
-        return ("", 404)
-    v = request.form.to_dict()
+        return Response(status_code=404)
+    v = await _form_dict(request)
     errors = {}
     if len(v.get("title", "").strip()) < 3:
         errors["title"] = "Enter an event title (at least 3 characters)."
@@ -421,7 +470,7 @@ def demo_event_edit(event_id):
         except ValueError:
             errors["deadline"] = "Enter a valid deadline date."
     if errors:
-        return render_template("partials/edit_event_form.html", event=e, values=v, errors=errors), 422
+        return render(request, "partials/edit_event_form.html", status_code=422, event=e, values=v, errors=errors)
     e["title"] = v["title"].strip()
     e["short"] = e["title"][:16]
     e["venue"] = v["venue"].strip()
@@ -429,38 +478,43 @@ def demo_event_edit(event_id):
     if dl:
         e["deadline"] = dl
     data.log_audit(current_user()["name"], "Event updated", e["title"], f"Updated venue/capacity ({e['cap']} seats)")
-    resp = make_response("")
-    resp.headers["HX-Refresh"] = "true"
-    resp.headers.update(hx_trigger(toast("success", "Event updated", f"{e['title']} changes have been saved."), ("nec:modal-close", "edit-event-modal")))
-    return resp
+    headers = {"HX-Refresh": "true", **hx_trigger(toast("success", "Event updated", f"{e['title']} changes have been saved."), ("nec:modal-close", "edit-event-modal"))}
+    return Response(content="", status_code=200, headers=headers)
 
 
-@app.get("/demo/calendar/day/<iso>")
-def demo_calendar_day(iso):
-    chapter = request.args.get("chapter", "Global")
-    return render_template("partials/day_events.html", day_events=_day_events(iso, chapter=chapter))
+@app.get("/demo/calendar/day/{iso}", response_class=HTMLResponse)
+def demo_calendar_day(request: Request, iso: str):
+    chapter = request.query_params.get("chapter", "Global")
+    return render(request, "partials/day_events.html", day_events=_day_events(iso, chapter=chapter))
 
 
-@app.post("/demo/events/<int:event_id>/register")
-def demo_event_register(event_id):
+@app.post("/demo/events/{event_id}/register", response_class=HTMLResponse)
+async def demo_event_register(request: Request, event_id: int):
     e = next((x for x in data.EVENTS if x["id"] == event_id), None)
     if not e:
-        return ("", 404)
-    if request.args.get("waitlist"):
-        return "", 204, toast_trigger("info", "Added to the waitlist", f"We'll email you if a seat opens for {e['title']}.")
-    time.sleep(0.5)
+        return Response(status_code=404)
+    if request.query_params.get("waitlist"):
+        return Response(status_code=204, headers=toast_trigger("info", "Added to the waitlist", f"We'll email you if a seat opens for {e['title']}."))
+    await asyncio.sleep(0.5)
     if e["reg"] < e["cap"] and event_id not in data.REGISTERED_EVENT_IDS:
         e["reg"] += 1
         data.REGISTERED_EVENT_IDS.add(event_id)
-    resp = make_response(render_template("partials/event_card.html", event=e, status=data.event_status(e), compact=request.args.get("compact", "1") == "1", prefix=request.args.get("prefix", "event")))
-    resp.headers.update(toast_trigger("success", "You're registered", f"{e['title']} · {e['date'].day} {e['date'].strftime('%b')}"))
-    return resp
+    return render(
+        request,
+        "partials/event_card.html",
+        headers=toast_trigger("success", "You're registered", f"{e['title']} · {e['date'].day} {e['date'].strftime('%b')}"),
+        event=e,
+        status=data.event_status(e),
+        compact=request.query_params.get("compact", "1") == "1",
+        prefix=request.query_params.get("prefix", "event"),
+    )
 
 
 # ---------------- 7. modals ----------------
-@app.get("/demo/events/new")
-def demo_new_event_form():
-    return render_template(
+@app.get("/demo/events/new", response_class=HTMLResponse)
+def demo_new_event_form(request: Request):
+    return render(
+        request,
         "partials/new_event_form.html",
         values={},
         errors={},
@@ -470,11 +524,11 @@ def demo_new_event_form():
     )
 
 
-@app.post("/demo/events/new")
-def demo_new_event():
+@app.post("/demo/events/new", response_class=HTMLResponse)
+async def demo_new_event(request: Request):
     if "events.create" not in current_user()["permissions"]:
-        return ("", 403)
-    v = request.form.to_dict()
+        return Response(status_code=403)
+    v = await _form_dict(request)
     errors = {}
     if len(v.get("title", "").strip()) < 3:
         errors["title"] = "Enter an event title (at least 3 characters)."
@@ -492,14 +546,16 @@ def demo_new_event():
     if not v.get("cap", "").isdigit() or not 10 <= int(v["cap"]) <= 2000:
         errors["cap"] = "Enter a capacity between 10 and 2000."
     if errors:
-        return render_template(
+        return render(
+            request,
             "partials/new_event_form.html",
+            status_code=422,
             values=v,
             errors=errors,
             chapters=data.CHAPTER_NAMES,
             event_types=EVENT_TYPES,
             default_date=date.today().isoformat(),
-        ), 422
+        )
     new_id = max(e["id"] for e in data.EVENTS) + 1
     title = v["title"].strip()
     data.EVENTS.insert(0, {
@@ -522,21 +578,19 @@ def demo_new_event():
         "cancelled": False,
     })
     data.log_audit(current_user()["name"], "Event created", title, f"Published in {v['chapter']} ({v['cap']} seats)")
-    resp = make_response("")
-    resp.headers["HX-Refresh"] = "true"
-    resp.headers.update(hx_trigger(toast("success", "Event published", f"{title} has been added to {v['chapter']}."), ("nec:modal-close", "new-event-modal")))
-    return resp
+    headers = {"HX-Refresh": "true", **hx_trigger(toast("success", "Event published", f"{title} has been added to {v['chapter']}."), ("nec:modal-close", "new-event-modal"))}
+    return Response(content="", status_code=200, headers=headers)
 
 
-@app.get("/demo/checkin/quick")
-def demo_quick_checkin_form():
+@app.get("/demo/checkin/quick", response_class=HTMLResponse)
+def demo_quick_checkin_form(request: Request):
     opts = [[str(e["id"]), f"{e['title']} ({e['chapter']})"] for e in data.EVENTS if e["date"].date() >= date.today()]
-    return render_template("partials/quick_checkin_form.html", values={}, errors={}, event_options=opts, default_event_id=opts[0][0] if opts else "")
+    return render(request, "partials/quick_checkin_form.html", values={}, errors={}, event_options=opts, default_event_id=opts[0][0] if opts else "")
 
 
-@app.post("/demo/checkin/quick")
-def demo_quick_checkin():
-    v = request.form.to_dict()
+@app.post("/demo/checkin/quick", response_class=HTMLResponse)
+async def demo_quick_checkin(request: Request):
+    v = await _form_dict(request)
     opts = [[str(e["id"]), f"{e['title']} ({e['chapter']})"] for e in data.EVENTS if e["date"].date() >= date.today()]
     errors = {}
     ev = next((e for e in data.EVENTS if str(e["id"]) == v.get("event_id")), None)
@@ -545,12 +599,10 @@ def demo_quick_checkin():
     if len(v.get("attendee", "").strip()) < 2:
         errors["attendee"] = "Enter an attendee name or pass ID."
     if errors:
-        return render_template("partials/quick_checkin_form.html", values=v, errors=errors, event_options=opts, default_event_id=opts[0][0] if opts else ""), 422
+        return render(request, "partials/quick_checkin_form.html", status_code=422, values=v, errors=errors, event_options=opts, default_event_id=opts[0][0] if opts else "")
     ev["checked"] += 1
-    resp = make_response("")
-    resp.headers["HX-Refresh"] = "true"
-    resp.headers.update(hx_trigger(toast("success", "Checked in", f"{v['attendee'].strip()} checked in for {ev['title']}."), ("nec:modal-close", "quick-checkin-modal")))
-    return resp
+    headers = {"HX-Refresh": "true", **hx_trigger(toast("success", "Checked in", f"{v['attendee'].strip()} checked in for {ev['title']}."), ("nec:modal-close", "quick-checkin-modal"))}
+    return Response(content="", status_code=200, headers=headers)
 
 
 @app.get("/demo/export/registrations")
@@ -560,34 +612,33 @@ def demo_export_registrations():
     writer.writerow(["Event", "Chapter", "Date", "Venue", "Registered", "Capacity", "Checked In"])
     for e in data.EVENTS:
         writer.writerow([e["title"], e["chapter"], e["date"].strftime("%Y-%m-%d %H:%M"), e["venue"], e["reg"], e["cap"], e["checked"]])
-    resp = make_response(buf.getvalue())
-    resp.headers["Content-Type"] = "text/csv; charset=utf-8"
-    resp.headers["Content-Disposition"] = "attachment; filename=necaa-registrations.csv"
-    return resp
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=necaa-registrations.csv"},
+    )
 
 
-@app.post("/demo/viewer/<int:uid>")
-def switch_viewer(uid):
+@app.post("/demo/viewer/{uid}")
+def switch_viewer(uid: int):
     if any(u["id"] == uid for u in data.USERS):
         VIEWER["id"] = uid
-    resp = make_response("")
-    resp.headers["HX-Refresh"] = "true"
-    return resp
+    return Response(content="", status_code=200, headers={"HX-Refresh": "true"})
 
 
-@app.get("/demo/register/form")
-def demo_register_form():
-    return render_template("partials/register_form.html", **_form_ctx({}, {}), departments=data.DEPARTMENTS)
+@app.get("/demo/register/form", response_class=HTMLResponse)
+def demo_register_form(request: Request):
+    return render(request, "partials/register_form.html", **_form_ctx({}, {}), departments=data.DEPARTMENTS)
 
 
-@app.get("/demo/modal/invite")
-def demo_invite_form():
-    return render_template("partials/invite_form.html", values={}, errors={}, role_options=ROLE_OPTIONS)
+@app.get("/demo/modal/invite", response_class=HTMLResponse)
+def demo_invite_form(request: Request):
+    return render(request, "partials/invite_form.html", values={}, errors={}, role_options=ROLE_OPTIONS)
 
 
-@app.post("/demo/invite")
-def demo_invite():
-    v = request.form.to_dict()
+@app.post("/demo/invite", response_class=HTMLResponse)
+async def demo_invite(request: Request):
+    v = await _form_dict(request)
     errors = {}
     if len(v.get("name", "").strip()) < 3:
         errors["name"] = "Enter the person's full name."
@@ -596,34 +647,37 @@ def demo_invite():
     if not v.get("role"):
         errors["role"] = "Choose a role for this user."
     if errors:
-        return render_template("partials/invite_form.html", values=v, errors=errors, role_options=ROLE_OPTIONS), 422
+        return render(request, "partials/invite_form.html", status_code=422, values=v, errors=errors, role_options=ROLE_OPTIONS)
     data.log_audit(current_user()["name"], "Invitation sent", v["name"].strip(), f"Invited as {data.ROLES.get(v['role'], {}).get('label', v['role'])}")
-    resp = make_response("")
-    resp.headers.update(hx_trigger(toast("success", "Invitation sent", f"{v['name'].strip()} will receive an email at {v['email']}."), ("nec:modal-close", "invite-user")))
-    return resp
+    headers = hx_trigger(toast("success", "Invitation sent", f"{v['name'].strip()} will receive an email at {v['email']}."), ("nec:modal-close", "invite-user"))
+    return Response(content="", status_code=200, headers=headers)
 
 
-@app.delete("/demo/alumni/<int:alumnus_id>")
-def demo_remove(alumnus_id):
+@app.delete("/demo/alumni/{alumnus_id}")
+def demo_remove(alumnus_id: int):
     if "users.manage" not in current_user()["permissions"] and "events.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     a = next((x for x in data.ALUMNI if x["id"] == alumnus_id), None)
     if a:
         data.ALUMNI[:] = [x for x in data.ALUMNI if x["id"] != alumnus_id]
         data.log_audit(current_user()["name"], "Alumnus removed", a["name"], f"Removed from {a['chapter']} chapter")
-    return "", 204, toast_trigger("success", "Removed from chapter", f"{a['name'] if a else 'Alumnus'} was removed from the chapter.")
+    return Response(status_code=204, headers=toast_trigger("success", "Removed from chapter", f"{a['name'] if a else 'Alumnus'} was removed from the chapter."))
 
 
 # ---------------- 8. notifications ----------------
-TOASTS = {"success": ("Registration saved", "Priya Raman is confirmed for Walk & Talk 2026."), "error": ("Couldn't send the email", "The mail server didn't respond. Try again in a minute."),
-          "warning": ("Seats are almost gone", "Only 12 seats are left for Walk & Talk 2026."), "info": ("Check-in opens at 8:30 AM", "Volunteers should arrive by 8:00 AM.")}
+TOASTS = {
+    "success": ("Registration saved", "Priya Raman is confirmed for Walk & Talk 2026."),
+    "error": ("Couldn't send the email", "The mail server didn't respond. Try again in a minute."),
+    "warning": ("Seats are almost gone", "Only 12 seats are left for Walk & Talk 2026."),
+    "info": ("Check-in opens at 8:30 AM", "Volunteers should arrive by 8:00 AM."),
+}
 
 
-@app.post("/demo/toast/<kind>")
-def demo_toast(kind):
+@app.post("/demo/toast/{kind}")
+def demo_toast(kind: str):
     if kind not in TOASTS:
-        return ("", 404)
-    return "", 204, toast_trigger(kind, *TOASTS[kind])
+        return Response(status_code=404)
+    return Response(status_code=204, headers=toast_trigger(kind, *TOASTS[kind]))
 
 
 # ---------------- 9. users & roles ----------------
@@ -647,67 +701,86 @@ def _users_ctx(uq: str = "", urole: str = ""):
     }
 
 
-@app.get("/demo/users")
-def demo_users_list():
-    return render_template("partials/users_region.html", **_users_ctx(request.args.get("uq", ""), request.args.get("urole", "")))
+@app.get("/demo/users", response_class=HTMLResponse)
+def demo_users_list(request: Request):
+    return render(request, "partials/users_region.html", **_users_ctx(request.query_params.get("uq", ""), request.query_params.get("urole", "")))
 
 
-@app.post("/demo/users/viewer/<int:uid>")
-def demo_viewer(uid):
+@app.post("/demo/users/viewer/{uid}", response_class=HTMLResponse)
+def demo_viewer(request: Request, uid: int):
     if any(u["id"] == uid for u in data.USERS):
         VIEWER["id"] = uid
-    return render_template("partials/users_region.html", **_users_ctx())
+    return render(request, "partials/users_region.html", **_users_ctx())
 
 
-@app.put("/demo/users/<int:uid>/role")
-def demo_role(uid):
+@app.put("/demo/users/{uid}/role", response_class=HTMLResponse)
+async def demo_role(request: Request, uid: int):
     user = next((u for u in data.USERS if u["id"] == uid), None)
-    role = request.form.get("role")
+    v = await _form_dict(request)
+    role = v.get("role")
     if not user or role not in data.ROLES or "roles.assign" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     user["role"], user["permissions"] = role, set(data.ROLES[role]["perms"])
     data.log_audit(current_user()["name"], "Role assigned", user["name"], f"Set role to {data.ROLES[role]['label']}")
-    resp = make_response(render_template("partials/user_card.html", user=user, **_users_ctx(), oob=True))
-    resp.headers.update(toast_trigger("success", "Role updated", f"{user['name']} is now {data.ROLES[role]['label']}."))
-    return resp
+    return render(
+        request,
+        "partials/user_card.html",
+        headers=toast_trigger("success", "Role updated", f"{user['name']} is now {data.ROLES[role]['label']}."),
+        user=user,
+        **_users_ctx(),
+        oob=True,
+    )
 
 
-@app.post("/demo/users/<int:uid>/status")
-def demo_user_status(uid):
+@app.post("/demo/users/{uid}/status", response_class=HTMLResponse)
+async def demo_user_status(request: Request, uid: int):
     user = next((u for u in data.USERS if u["id"] == uid), None)
-    status = request.form.get("status")
+    v = await _form_dict(request)
+    status = v.get("status")
     if not user or status not in {"active", "inactive", "suspended"} or "users.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     user["status"] = status
     data.log_audit(current_user()["name"], "Status updated", user["name"], f"Changed account status to {status.capitalize()}")
-    resp = make_response(render_template("partials/user_card.html", user=user, **_users_ctx(), oob=True))
-    resp.headers.update(toast_trigger("success", "Account updated", f"{user['name']} is now {status}."))
-    return resp
+    return render(
+        request,
+        "partials/user_card.html",
+        headers=toast_trigger("success", "Account updated", f"{user['name']} is now {status}."),
+        user=user,
+        **_users_ctx(),
+        oob=True,
+    )
 
 
-@app.post("/demo/users/<int:uid>/scope")
-def demo_user_scope(uid):
+@app.post("/demo/users/{uid}/scope", response_class=HTMLResponse)
+async def demo_user_scope(request: Request, uid: int):
     user = next((u for u in data.USERS if u["id"] == uid), None)
-    scope = (request.form.get("scope") or "").strip()
+    v = await _form_dict(request)
+    scope = (v.get("scope") or "").strip()
     if not user or not scope or "roles.assign" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     user["scope"] = scope
     data.log_audit(current_user()["name"], "Scope updated", user["name"], f"Set access scope to {scope}")
-    resp = make_response(render_template("partials/user_card.html", user=user, **_users_ctx(), oob=True))
-    resp.headers.update(toast_trigger("success", "Scope updated", f"Updated access scope for {user['name']}."))
-    return resp
+    return render(
+        request,
+        "partials/user_card.html",
+        headers=toast_trigger("success", "Scope updated", f"Updated access scope for {user['name']}."),
+        user=user,
+        **_users_ctx(),
+        oob=True,
+    )
 
 
-@app.post("/demo/users/<int:uid>/permissions/<perm>")
-def demo_permission(uid, perm):
+@app.post("/demo/users/{uid}/permissions/{perm}", response_class=HTMLResponse)
+def demo_permission(request: Request, uid: int, perm: str):
     user = next((u for u in data.USERS if u["id"] == uid), None)
     if not user or perm not in {p[0] for p in data.PERMISSIONS} or "users.manage" not in current_user()["permissions"]:
-        return ("", 403)
+        return Response(status_code=403)
     user["permissions"] ^= {perm}
     state_label = "granted" if perm in user["permissions"] else "revoked"
     data.log_audit(current_user()["name"], "Permission updated", user["name"], f"{perm} {state_label}")
-    return render_template("partials/permissions.html", user=user, **_users_ctx())
+    return render(request, "partials/permissions.html", user=user, **_users_ctx())
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    import uvicorn
+    uvicorn.run("app:app", host="127.0.0.1", port=5000, reload=True)

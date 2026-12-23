@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 const root = new URL('../static/js/', import.meta.url).pathname
-const page = execFileSync('python3', ['-c', "from app import app; print(app.test_client().get('/').data.decode())"], { cwd: new URL('..', import.meta.url).pathname }).toString()
+const page = execFileSync('python3', ['-c', "from fastapi.testclient import TestClient; from app import app; print(TestClient(app).get('/').text)"], { cwd: new URL('..', import.meta.url).pathname }).toString()
 const html = page.replace(/<script[^>]*src=[^>]*><\/script>/g, '')
 const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' })
 const w = dom.window
